@@ -1,0 +1,127 @@
+{
+  "kind": "CIRCLECLOUDFLARE_BOOTSTRAP_NOT_DEPLOYMENT_AUTHORIZATION",
+  "version": "0.0.0-scaffold.1",
+  "sourceCommit": "381bc9e1f0d64c8a85c71f07bc2c8d21b0c4a127",
+  "sourceTree": "1b6d76b023351b200fc8487f5e4a7a9bb15ef1f1",
+  "sourceBaseline": "5c508a811f1d43d269f4cf3e6d70d21ffc8e1a27",
+  "protocol": {
+    "root": "0.1.0-draft.19",
+    "candidate": "0.1.0-draft.20",
+    "candidateTree": "5f152fe7ee83fd8ea792842f41aec07d5f9963ad",
+    "compatibility": "NOT_QUALIFIED"
+  },
+  "toolchain": {
+    "node": "22.16.0",
+    "npm": "10.9.2",
+    "wrangler": "4.171.0"
+  },
+  "lockOrigin": {
+    "artifactID": 15987212211,
+    "runID": 47648060638,
+    "archiveSHA256": "d8d0429f575e0c40f4e8b4ef37645b6918c25f8a4611abc71327c2be1a3bbf28",
+    "member": "probe-wrangler-package-lock.json",
+    "memberSHA256": "7e4d6e0e43b3721445c9a5a8127a0e69380c4d546b3693f673a7abe8e8140c96"
+  },
+  "externalExecutionAuthorized": false,
+  "conformance": "NOT_RUN",
+  "files": [
+    {
+      "path": ".gitignore",
+      "bytes": 94,
+      "sha256": "789c84d4a835d7612a070e137f0c5d776b48b2551e363df110f272b2165a420e",
+      "sourcePath": "providers/cloudflare/distribution/bootstrap/.gitignore",
+      "sourceBlob": "3886a923c2b356a978374a2e45b254b4468cb46b"
+    },
+    {
+      "path": ".node-version",
+      "bytes": 8,
+      "sha256": "177d20030d4dcc37eae9ef92865ec54dadce60e8f19e9a34a5d4f37502195a36",
+      "sourcePath": "providers/cloudflare/distribution/bootstrap/.node-version",
+      "sourceBlob": "5b540673a82888c11694866137e18f3865890bde"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 11357,
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "sourcePath": "LICENSE",
+      "sourceBlob": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"
+    },
+    {
+      "path": "README.md",
+      "bytes": 2384,
+      "sha256": "688cf63b365bb8fc1a6c419e3cbbacc003a634bb67471f7995e0a95418827126",
+      "sourcePath": "providers/cloudflare/distribution/bootstrap/README.md",
+      "sourceBlob": "90c07c4fcd252a8ad2376b2af0512c688871bb5f"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 65942,
+      "sha256": "5f86ccb8b8737bdeb8f81c57ac47b26a25777f7b98abea274df8da53467dc5c2",
+      "origin": "historical-pinned-Wrangler-lock",
+      "originalSHA256": "7e4d6e0e43b3721445c9a5a8127a0e69380c4d546b3693f673a7abe8e8140c96"
+    },
+    {
+      "path": "package.json",
+      "bytes": 517,
+      "sha256": "8d0465a525c30b87841ad34714260c9485594a8520f02907aca71e558937e712",
+      "sourcePath": "providers/cloudflare/distribution/bootstrap/package.json",
+      "sourceBlob": "34deb6ae955a2aff9d4e07612649f3b25434927b"
+    },
+    {
+      "path": "scripts/build.mjs",
+      "bytes": 2865,
+      "sha256": "9be3510f226d4f8feb1a0387d5400070d47a7e78e2bb7374d7c30bf620387510",
+      "sourcePath": "providers/cloudflare/distribution/bootstrap/scripts/build.mjs",
+      "sourceBlob": "c5eb8353cf598d5ee628053336a37798d0cf19dc"
+    },
+    {
+      "path": "scripts/verify.mjs",
+      "bytes": 2687,
+      "sha256": "555a98a73f48ffcaab46560fd71be083a786ed769e7619097cef97e939d2d45f",
+      "sourcePath": "providers/cloudflare/distribution/bootstrap/scripts/verify.mjs",
+      "sourceBlob": "e2b3220999f734b238115e6dfac78733c0a39b91"
+    },
+    {
+      "path": "src/circle-object.ts",
+      "bytes": 1166,
+      "sha256": "bb33c257334e70f9c94cae0044f3d93dc31f88cb1c85d030530c29a4e424b728",
+      "sourcePath": "providers/cloudflare/src/circle-object.ts",
+      "sourceBlob": "1e19ed25d093dab736422ffb48e9789586ff1f06"
+    },
+    {
+      "path": "src/cloudflare-types.d.ts",
+      "bytes": 746,
+      "sha256": "8ffce2b226c87bdc7bd8339f54df241d9948c14685fb1ab7e93775ab12883d03",
+      "sourcePath": "providers/cloudflare/src/cloudflare-types.d.ts",
+      "sourceBlob": "4f1563177472a870acbc413e38f803e148856c70"
+    },
+    {
+      "path": "src/index.ts",
+      "bytes": 2071,
+      "sha256": "1fe4cdbaf6fa675f1ed7bc37768304dd472f87a7167b305c5793b894a3cc9892",
+      "sourcePath": "providers/cloudflare/src/index.ts",
+      "sourceBlob": "b5dc78e91edb9899d00ba1422ae5453a876604ce"
+    },
+    {
+      "path": "tests/bootstrap.test.mjs",
+      "bytes": 2121,
+      "sha256": "db05d24512c86c1fbaeefc44dc3da7e288be9bc72b3ae26f497694dd732c251f",
+      "sourcePath": "providers/cloudflare/distribution/bootstrap/tests/bootstrap.test.mjs",
+      "sourceBlob": "c87fea02051b8904fcd2eb7ebee7f2d58ce5f79d"
+    },
+    {
+      "path": "tsconfig.json",
+      "bytes": 305,
+      "sha256": "3fc9ece57df19166aaf485508ac2132411c6d5f7742c36872610f2a496d5b053",
+      "sourcePath": "providers/cloudflare/tsconfig.json",
+      "sourceBlob": "d3dda802ecbfdf4312a8422b1ebff2f9d607c2a1"
+    },
+    {
+      "path": "wrangler.toml",
+      "bytes": 250,
+      "sha256": "b3ed61ee93cdde33573787f0715f07956a9ecbdb3e30f64c5ffd1323ba5ea809",
+      "sourcePath": "providers/cloudflare/distribution/bootstrap/wrangler.toml",
+      "sourceBlob": "ff907ec92d039fc0e36a7e3e22dba7f2a34e5bc7"
+    }
+  ]
+}

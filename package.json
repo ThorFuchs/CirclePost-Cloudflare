@@ -1,0 +1,19 @@
+{
+  "name": "circlecloudflare",
+  "version": "0.0.0-scaffold.1",
+  "private": true,
+  "type": "module",
+  "description": "Disabled CDA reference-provider distribution bootstrap.",
+  "engines": {
+    "node": "22.16.0"
+  },
+  "packageManager": "npm@10.9.2",
+  "scripts": {
+    "verify": "node scripts/verify.mjs",
+    "test": "node scripts/verify.mjs && node --experimental-transform-types --test tests/bootstrap.test.mjs",
+    "build": "node scripts/build.mjs"
+  },
+  "dependencies": {
+    "wrangler": "4.171.0"
+  }
+}

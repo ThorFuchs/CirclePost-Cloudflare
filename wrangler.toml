@@ -1,0 +1,11 @@
+# Inert local build only; no live deployment authority.
+name = "circlecloudflare-bootstrap"
+main = "src/index.ts"
+compatibility_date = "2026-11-30"
+workers_dev = false
+preview_urls = false
+logpush = false
+routes = []
+
+[observability]
+enabled = false
