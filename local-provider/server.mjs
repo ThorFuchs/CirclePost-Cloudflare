@@ -18,11 +18,12 @@ import {mkdtempSync,mkdirSync,readFileSync,existsSync,realpathSync} from "node:f
 import {pathToFileURL} from "node:url";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {NamespaceAdmission,initializeFreshNamespace} from "../src/namespace-admission.mjs";
+import {NamespaceAdmission,initializeFreshNamespace,generateCircleID} from "../src/namespace-admission.mjs";
 import {DeliveryStore} from "../src/delivery-store.mjs";
 import {classifyRawTarget} from "../src/http-auth.mjs";
 import {validateServiceOffer} from "../src/service-offer.mjs";
 import {openStorage} from "./node-storage.mjs";
+import {loadAdmission,discovery,createIssuer,createTokenVerifier} from "./admission.mjs";
 
 const MAX_BODY=65536+16384;
 
@@ -42,13 +43,14 @@ export function offerFrom(capabilities,origin){
  });
 }
 
-function problemResponse(status,code){
+function problemResponse(status,code,retryAfter){
  const titles={401:"Authentication failed.",404:"Resource not found.",503:"Provider unavailable."};
  const headers={"Cache-Control":"no-store","Content-Type":"application/problem+json"};
  if(status===401)headers["WWW-Authenticate"]='CirclePost-Signature realm="circlepost-v1"';
+ if((status===429||status===503)&&Number.isSafeInteger(retryAfter))headers["Retry-After"]=String(retryAfter);
  return new Response(JSON.stringify({type:"about:blank",title:titles[status]??"Request denied.",status,code}),{status,headers});
 }
-const deniedResponse=r=>problemResponse(r.status,r.code);
+const deniedResponse=r=>problemResponse(r.status,r.code,r.retryAfter);
 function jsonResponse(status,body){
  return new Response(JSON.stringify(body),{status,headers:{"Cache-Control":"no-store","Content-Type":"application/json"}});
 }
@@ -57,17 +59,22 @@ function jsonResponse(status,body){
  * Creates the harness. `origin` is the external CirclePost origin the clients pin;
  * `dir` holds one SQLite file per Circle plus the namespace file. `restart()`
  * drops every execution and storage handle and reopens from the files, like a
- * provider process restart; nothing in memory survives it.
+ * provider process restart; nothing in memory survives it. `admission` (from
+ * loadAdmission) enables CP-CA-001 client admission on provision.
  */
-export function createProvider({origin,dir,capabilities,clock=()=>Math.floor(Date.now()/1000)}){
+export function createProvider({origin,dir,capabilities,clock=()=>Math.floor(Date.now()/1000),admission=null}){
  const offer=offerFrom(capabilities,origin);
  const authority=new URL(origin).host;
+ const discovered=admission?{...capabilities,supportedOptionalFeatures:[...capabilities.supportedOptionalFeatures,"client-admission"],
+  clientAdmission:discovery(admission)}:capabilities;
+ const verifyToken=admission?createTokenVerifier(admission,authority):null;
  mkdirSync(dir,{recursive:true});
  const sample=()=>({now:clock(),trustworthy:true,executionQualified:true});
  const nsFile=join(dir,"namespace.sqlite");
- let circles,nsStorage,fresh,namespace,ready;
+ let circles,nsStorage,fresh,namespace,ready,admissionStorage,issue;
  const boot=()=>{
   circles=new Map();
+  if(admission){admissionStorage=openStorage(join(dir,"admission.sqlite"));issue=createIssuer(admission,admissionStorage,authority);}
   fresh=!existsSync(nsFile);
   nsStorage=openStorage(nsFile);
   namespace=null;ready=null;
@@ -95,10 +102,11 @@ export function createProvider({origin,dir,capabilities,clock=()=>Math.floor(Dat
  };
  const retire=async({circleID,formationID})=>circleStore(circleID,formationID).store.retireCommittedCircle();
  async function openNamespace(){
-  if(fresh&&!ready)ready=initializeFreshNamespace(nsStorage,offer,sample);
+  if(fresh&&!ready)ready=initializeFreshNamespace(nsStorage,offer,sample,{admission:admission!==null});
   await ready;
   if(!namespace){
-   namespace=new NamespaceAdmission(nsStorage,offer,sample,deliver,retire);
+   namespace=new NamespaceAdmission(nsStorage,offer,sample,deliver,retire,generateCircleID,
+    {admission:admission&&{verifyToken,newCirclesPerHour:admission.newCirclesPerHour}});
    const opened=namespace.openExisting();
    if(opened.kind!=="namespace-open"){namespace=null;return null;}
   }
@@ -115,10 +123,16 @@ export function createProvider({origin,dir,capabilities,clock=()=>Math.floor(Dat
 
  /** Handles one RawIngress (src/http-auth.d.mts) and returns a Response. */
  async function handle(raw){
+  if(admission&&raw.method==="POST"&&raw.rawTarget==="/v1/admission/tokens"){
+   const body=raw.body?new Uint8Array(await new Response(raw.body).arrayBuffer()):null;
+   let result;
+   try{result=issue(raw,body,clock());}catch{return problemResponse(503,"circlepost.delivery_service_unavailable");}
+   return result.kind==="issued"?jsonResponse(200,result.body):deniedResponse(result);
+  }
   const classified=classifyRawTarget(raw.method,raw.rawTarget);
   if(classified.kind!=="route")return deniedResponse(classified);
   const route=classified.route;
-  if(route.kind==="discovery")return jsonResponse(200,capabilities);
+  if(route.kind==="discovery")return jsonResponse(200,discovered);
   if(route.kind==="push-register"||route.kind==="push-unregister")return problemResponse(404,"circlepost.resource_not_found");
   const ns=await openNamespace();
   if(!ns)return problemResponse(503,"circlepost.delivery_service_unavailable");
@@ -144,6 +158,7 @@ export function createProvider({origin,dir,capabilities,clock=()=>Math.floor(Dat
 
  function close(){
   nsStorage.close();
+  admissionStorage?.close();
   for(const c of circles.values())c.storage.close();
  }
  function restart(){close();boot();}
@@ -231,6 +246,7 @@ export function listenControl({restart,advance,now},{port=0,host="127.0.0.1",log
 
 // Command line: node server.mjs [--origin https://...] [--port N] [--dir path]
 //   [--control-port N] (enables the loopback test control listener)
+//   [--admission config.json] (enables CP-CA-001 client admission)
 // Real path: on macOS the temporary directory is reached through the
 // /var -> /private/var link, and import.meta.url names the resolved file.
 if(process.argv[1]&&import.meta.url===pathToFileURL(realpathSync(process.argv[1])).href){
@@ -240,7 +256,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(realpathSync(process.argv[1]
  const capabilities=loadCapabilities(arg("capabilities")??new URL("../vendor/circlepost-spec/capabilities-core.json",import.meta.url));
  let offset=0;
  const now=()=>Math.floor(Date.now()/1000)+offset;
- const provider=createProvider({origin,dir,capabilities,clock:now});
+ const admission=arg("admission")?loadAdmission(arg("admission")):null;
+ const provider=createProvider({origin,dir,capabilities,clock:now,admission});
  const {port}=await listen(provider,{port:Number(arg("port")??0),log:entry=>console.log(JSON.stringify({kind:"request",...entry}))});
  let control;
  if(arg("control-port")!==undefined){

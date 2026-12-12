@@ -27,6 +27,15 @@ const SCHEMA=[
  "CREATE TRIGGER namespace_pin_immutable BEFORE UPDATE ON namespace_meta WHEN NEW.singleton IS NOT OLD.singleton OR NEW.version IS NOT OLD.version OR NEW.offer_json IS NOT OLD.offer_json OR NEW.catalog_sql IS NOT OLD.catalog_sql OR NEW.max_live IS NOT OLD.max_live OR NEW.last_second<OLD.last_second BEGIN SELECT RAISE(ABORT,'immutable namespace pin or regression'); END",
  "CREATE TRIGGER namespace_pin_no_delete BEFORE DELETE ON namespace_meta BEGIN SELECT RAISE(ABORT,'permanent namespace pin'); END"
 ].join(";\n")+";";
+// CP-CA-001 client admission (candidate optional profile): the spent-token
+// set and the newCirclesPerHour window, created at genesis only when the
+// origin offers admission, so the pinned catalog covers them. Neither table
+// names a credential, a MemberID or a CircleID.
+const ADMISSION_SCHEMA=[
+ "CREATE TABLE admission_spent_tokens(token_key_id BLOB NOT NULL CHECK(length(token_key_id)=32),nonce BLOB NOT NULL CHECK(length(nonce)=32),expires_at INTEGER NOT NULL,PRIMARY KEY(token_key_id,nonce)) WITHOUT ROWID",
+ "CREATE TABLE admission_provision_hours(hour INTEGER PRIMARY KEY NOT NULL,admitted INTEGER NOT NULL CHECK(admitted>=0))"
+].join(";\n")+";";
+const admissionRequired=()=>Object.freeze({kind:"denied",status:403,code:"circlepost.admission_required"});
 const rows=(storage,q,...a)=>storage.sql.exec(q,...a).toArray();
 function one(storage,q,...a){const r=rows(storage,q,...a);if(r.length!==1)throw Error("namespace cardinality");return r[0];}
 const catalog=storage=>JSON.stringify(rows(storage,"SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type,name"));
@@ -52,12 +61,13 @@ function clockSecond(clock){
 // Explicit operator-only fresh-origin genesis. Not invoked by request paths
 // or a failed open; the caller must separately establish distinct fresh
 // origin/namespace authority. Local empty storage is NOT that proof.
-export async function initializeFreshNamespace(storage,offer,clock){
+export async function initializeFreshNamespace(storage,offer,clock,{admission=false}={}){
  const pinned=validateServiceOffer(offer);
  const now=clockSecond(clock);
  storage.transactionSync(()=>{
   if(tables(storage).length)throw Error("namespace genesis requires empty storage");
   storage.sql.exec(SCHEMA);
+  if(admission)storage.sql.exec(ADMISSION_SCHEMA);
   storage.sql.exec("INSERT INTO namespace_meta(singleton,version,offer_json,catalog_sql,max_live,last_second) VALUES(1,?,?,?,?,?)",VERSION,JSON.stringify(pinned),catalog(storage),pinned.maxLiveCircles,now);
  });
  await storage.sync();
@@ -65,13 +75,17 @@ export async function initializeFreshNamespace(storage,offer,clock){
 }
 
 export class NamespaceAdmission {
- #storage;#offer;#clock;#deliver;#retire;#generate;#retirement=null;
+ #storage;#offer;#clock;#deliver;#retire;#generate;#admission;#retirement=null;
  #opened=false;#revoked=false;#last=-1;#audit=null;#checked=null;
  #inflight=new WeakSet();
  // deliverReservedCircle(target,ownedEnvelope,offer) with target
  // {circleID,formationID}; retireCommittedCircle(target,offer). The
  // optional CircleID generator exists for deterministic isolated tests.
- constructor(storage,offer,clock,deliverReservedCircle,retireCommittedCircle,circleIDGenerator=generateCircleID){
+ // `admission` (optional, CP-CA-001): {verifyToken(raw,now) -> {tokenKeyID,
+ // nonce,expiresAt}|null, newCirclesPerHour}; the namespace must have been
+ // created with the admission tables.
+ constructor(storage,offer,clock,deliverReservedCircle,retireCommittedCircle,circleIDGenerator=generateCircleID,{admission=null}={}){
+  this.#admission=admission;
   this.#storage=storage;this.#offer=validateServiceOffer(offer);this.#clock=clock;this.#deliver=deliverReservedCircle;this.#retire=retireCommittedCircle;
   if(typeof circleIDGenerator!=="function")throw Error("invalid CircleID generator");
   this.#generate=circleIDGenerator;
@@ -104,7 +118,10 @@ export class NamespaceAdmission {
   if(this.#opened)return {kind:"namespace-open"};
   return this.#cut(()=>{
    const t=tables(this.#storage);
-   if(t.length!==2||t[0]!=="circle_records"||t[1]!=="namespace_meta")throw Error("missing/unversioned namespace: never initialize on open");
+   // Exactly the core tables, plus the admission tables when (and only
+   // when) this execution is configured for CP-CA-001.
+   const expected=this.#admission?["admission_provision_hours","admission_spent_tokens","circle_records","namespace_meta"]:["circle_records","namespace_meta"];
+   if(JSON.stringify(t)!==JSON.stringify(expected))throw Error("missing/unversioned namespace: never initialize on open");
    const m=this.#one("SELECT * FROM namespace_meta WHERE singleton=1");
    if(m.catalog_sql!==catalog(this.#storage))throw Error("namespace schema drift");
    this.#opened=true;this.#meta();
@@ -166,7 +183,7 @@ export class NamespaceAdmission {
  // CircleID existence for every /v1/circles/{circleID} route. A retired or
  // never-assigned CircleID is "absent": generic not-found/401, never revived.
  lookupCircle(circleID){return this.#resolve("circle",circleID);}
- #reserve(prepared){
+ #reserve(prepared,token=null){
   return this.#cut(()=>{
    const m=this.#meta(),now=this.#sample(m);
    if(now===null||!this.#auditStep(m))return firstUnavailable();
@@ -174,7 +191,14 @@ export class NamespaceAdmission {
    // A current record for this FormationID belongs to the existing-Circle
    // path (stored creator key only); never a second reservation.
    if(this.#byFormation(facts.formationID)!==null)return firstUnauthorized();
+   // CP-CA-001 §5.1: an unspent token and room in the hourly window, then
+   // spent-set insert and window count in this same reservation cut.
+   if(token&&this.#rows("SELECT 1 FROM admission_spent_tokens WHERE token_key_id=? AND nonce=?",token.tokenKeyID,token.nonce).length)return admissionRequired();
    if(m.live_count>=m.max_live)return firstUnavailable();
+   const hour=Math.floor(now/3600);
+   if(token&&(this.#rows("SELECT admitted FROM admission_provision_hours WHERE hour=?",hour)[0]?.admitted??0)>=this.#admission.newCirclesPerHour){
+    return Object.freeze({...firstUnavailable(),retryAfter:3600-now%3600});
+   }
    // CP-FP-001 §6.1: generate the CircleID inside the reservation cut,
    // distinct from every CircleID in current records.
    let circleID=null;
@@ -186,6 +210,12 @@ export class NamespaceAdmission {
    }
    if(circleID===null)throw Error("CircleID generator keeps colliding with current records");
    this.#exec("INSERT INTO circle_records(formation_id,circle_id,phase) VALUES (?,?,'reserved')",facts.formationID,circleID);
+   if(token){
+    this.#exec("DELETE FROM admission_spent_tokens WHERE expires_at<?",now);
+    this.#exec("INSERT INTO admission_spent_tokens(token_key_id,nonce,expires_at) VALUES (?,?,?)",token.tokenKeyID,token.nonce,token.expiresAt);
+    this.#exec("DELETE FROM admission_provision_hours WHERE hour<?",hour);
+    this.#exec("INSERT INTO admission_provision_hours(hour,admitted) VALUES (?,1) ON CONFLICT(hour) DO UPDATE SET admitted=admitted+1",hour);
+   }
    this.#exec("UPDATE namespace_meta SET last_second=? WHERE singleton=1",now);
    const next=this.#meta(),r=this.#record(this.#byFormation(facts.formationID));
    if(next.live_count!==m.live_count+1||r?.phase!=="reserved"||r.circleID!==circleID)throw Error("namespace reservation mismatch");
@@ -269,7 +299,15 @@ export class NamespaceAdmission {
   }catch{this.revokeExecution();return firstUnavailable();}
   if(uncertain||this.#revoked)return firstUnavailable();
   if(prepared.kind!=="prepared-first-proof")return prepared;
-  const reservation=this.#reserve(prepared);
+  // CP-CA-001 §5.1: after the creator proof and the descriptor, before the
+  // reservation. Every token failure is the one code admission_required.
+  let token=null;
+  if(this.#admission){
+   const now=this.#sample();if(now===null)return firstUnavailable();
+   token=this.#admission.verifyToken(raw,now);
+   if(!token)return admissionRequired();
+  }
+  const reservation=this.#reserve(prepared,token);
   if(reservation.kind!=="reserved")return reservation;
   // Only this volatile continuation can publish. Never reconstruct it from
   // a persisted reserved row, restart, timeout or repeated user request.

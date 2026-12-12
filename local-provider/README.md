@@ -34,6 +34,12 @@ These keep the harness local. Each one is a stand-in, not evidence of the real t
 
 Callers quiesce their CirclePost requests before a control request. Clients must follow the same offset, because proofs and MessageIDs carry times. Each control request is logged as one `{"kind":"control"}` line.
 
+## Client admission (CP-CA-001)
+
+`--admission <config.json>` enables the candidate optional profile CP-CA-001 with the configuration format of CirclePost-Server (see its README): the `clientAdmission` capability, `POST /v1/admission/tokens` with the `enrollment-token` attester (`admission.mjs`, Node OpenSSL: raw RSA blind signing, RSASSA-PSS SHA-384 verification), and one token per first provision. Issuance state (replay digests, per-minute and per-credential-day counters) lives in `admission.sqlite`; the spent-token set and the `newCirclesPerHour` window live in the namespace store and are written in the reservation cut of `src/namespace-admission.mjs`, created at genesis only for an admission origin.
+
+Not supported here: `required` with `activation`. Activation is served by the Circle object, but the spent set must be one set per origin, and a Circle object cannot write the namespace store in its own transaction. A Durable Object design needs a decision on this (for example a dedicated admission object consulted before the activation is recorded, with the consequences for atomicity). The App Attest and Android attesters are not implemented. `admission-selftest.mjs` checks issuance with an independent BigInt RFC 9474 client; signed redemption runs in the SDK interop.
+
 ## Run
 
 Use Node 22.5 or later (built-in SQLite) and npm. `stage.sh` copies exactly this checkout's `src/*.mjs` and the harness into a new temporary directory, installs `@noble/curves@2.4.0` there, and prints the directory:
