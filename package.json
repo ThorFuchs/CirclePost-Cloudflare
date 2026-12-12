@@ -8,8 +8,8 @@
     "edition": "0.1.0-draft.23"
   },
   "scripts": {
-    "test": "node --experimental-transform-types --no-warnings --test tests/scaffold.test.mjs && node --no-warnings tests/i01-c01-storage.mjs && node --no-warnings backup-lab/local.mjs && npm run schema:check && npm run vendor:check",
-    "local:selftest": "node --no-warnings \"$(local-provider/stage.sh)/local-provider/selftest.mjs\"",
+    "test": "node --experimental-transform-types --no-warnings --test tests/scaffold.test.mjs && node --experimental-transform-types --no-warnings tests/i01-c01-storage.mjs && node --experimental-transform-types --no-warnings backup-lab/local.mjs && npm run schema:check && npm run vendor:check",
+    "local:selftest": "node --experimental-transform-types --no-warnings \"$(local-provider/stage.sh)/local-provider/selftest.mjs\"",
     "vendor:check": "cd vendor/circlepost-spec && sha256sum -c SHA256SUMS",
     "dev": "wrangler dev",
     "check": "tsc --noEmit",

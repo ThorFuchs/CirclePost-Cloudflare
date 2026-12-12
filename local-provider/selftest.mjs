@@ -64,7 +64,7 @@ try{
   assert.equal((await post("/v1/capabilities")).status,404,"no CirclePost route on the control listener");
  }finally{ctl.server.close();}
  console.log(JSON.stringify({kind:"S04_LOCAL_PROVIDER_ROUTING_SELFTEST",node:process.version,checks:seen.length,control:"clock+restart",
-  signedPaths:"NOT_RUN_HERE (see Circle-SDK scripts/circle-s04-interop.sh)",conformance:"NOT_RUN"}));
+  signedPaths:"NOT_RUN_HERE (see CirclePost-SDK scripts/circle-s04-interop.sh)",conformance:"NOT_RUN"}));
 }finally{
  server.close();provider.close();rmSync(dir,{recursive:true,force:true});
 }
