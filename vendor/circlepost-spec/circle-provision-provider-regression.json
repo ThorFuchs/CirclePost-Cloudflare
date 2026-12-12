@@ -1,0 +1,36 @@
+{
+  "formationProfile": "circlepost-formation-async-v1",
+  "formationID": "QEFCQ0RFRkdISUpLTE1OTw",
+  "deliveryOrigin": "https://delivery.example",
+  "creatorMemberID": "EBESExQVFhcYGRobHB0eHw",
+  "issuedAt": 1796040000,
+  "expiresAt": 1796126400,
+  "roster": [
+    {
+      "memberID": "EBESExQVFhcYGRobHB0eHw",
+      "authorizationKey": {
+        "keyID": "UFFSU1RVVldYWVpbXF1eXw",
+        "algorithm": "ed25519",
+        "publicKey": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w"
+      }
+    },
+    {
+      "memberID": "ICEiIyQlJicoKSorLC0uLw",
+      "authorizationKey": {
+        "keyID": "YGFiY2RlZmdoaWprbG1ubw",
+        "algorithm": "ed25519",
+        "publicKey": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q"
+      }
+    },
+    {
+      "memberID": "MDEyMzQ1Njc4OTo7PD0-Pw",
+      "authorizationKey": {
+        "keyID": "cHFyc3R1dnd4eXp7fH1-fw",
+        "algorithm": "ed25519",
+        "publicKey": "7UkoxijRwsbq6QM4kFmVYSlZJzpcY_k2NsFGFKyHN9E"
+      }
+    }
+  ],
+  "formationContextCommitment": "1fHp5XbF5QQ_ej5-1QRjKfgvujxjhNt3DdCWKBAexzo",
+  "rosterCommitment": "BC5qcY4VbYr3rh3H3tolpi02-UORwBBP8iytCPkiYi8"
+}

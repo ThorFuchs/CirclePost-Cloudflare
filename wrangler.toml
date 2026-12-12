@@ -1,11 +1,14 @@
-# Inert local build only; no live deployment authority.
-name = "circlecloudflare-bootstrap"
+name = "circlepost-cloudflare"
 main = "src/index.ts"
 compatibility_date = "2026-11-30"
-workers_dev = false
-preview_urls = false
-logpush = false
-routes = []
 
-[observability]
-enabled = false
+[[durable_objects.bindings]]
+name = "CIRCLES"
+class_name = "CircleDurableObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CircleDurableObject"]
+
+# No routes, zones, secrets, or production environment are configured here.
+# The current Worker is a fail-closed scaffold only.

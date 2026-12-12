@@ -1,11 +1,3 @@
 node_modules/
 dist/
 .wrangler/
-.env
-.env.*
-.dev.vars
-.dev.vars.*
-*.pem
-*.key
-*.p12
-*.tfstate*

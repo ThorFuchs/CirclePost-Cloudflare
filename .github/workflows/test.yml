@@ -1,0 +1,25 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Install the single runtime dependency
+        run: npm install --no-save --no-audit --no-fund --ignore-scripts @noble/curves@2.4.0
+      - name: Scaffold, storage, backup lab, schema text and vendored vectors
+        run: npm test
+      - name: Local Delivery Service harness self-test (loopback, no deployment)
+        run: npm run local:selftest

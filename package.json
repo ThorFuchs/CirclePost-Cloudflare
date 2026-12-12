@@ -1,19 +1,26 @@
 {
-  "name": "circlecloudflare",
-  "version": "0.0.0-scaffold.1",
+  "name": "circlepost-cloudflare",
   "private": true,
+  "version": "0.1.0",
   "type": "module",
-  "description": "Disabled CDA reference-provider distribution bootstrap.",
-  "engines": {
-    "node": "22.16.0"
+  "description": "CirclePost Delivery Service on Cloudflare Workers and Durable Objects: a deployment example, fail-closed scaffold.",
+  "circlepost": {
+    "edition": "0.1.0-draft.23"
   },
-  "packageManager": "npm@10.9.2",
   "scripts": {
-    "verify": "node scripts/verify.mjs",
-    "test": "node scripts/verify.mjs && node --experimental-transform-types --test tests/bootstrap.test.mjs",
-    "build": "node scripts/build.mjs"
+    "test": "node --experimental-transform-types --no-warnings --test tests/scaffold.test.mjs && node --no-warnings tests/i01-c01-storage.mjs && node --no-warnings backup-lab/local.mjs && npm run schema:check && npm run vendor:check",
+    "local:selftest": "node --no-warnings \"$(local-provider/stage.sh)/local-provider/selftest.mjs\"",
+    "vendor:check": "cd vendor/circlepost-spec && sha256sum -c SHA256SUMS",
+    "dev": "wrangler dev",
+    "check": "tsc --noEmit",
+    "schema:build": "node scripts/build-schema-text.mjs",
+    "schema:check": "node scripts/build-schema-text.mjs --check"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "wrangler": "^4.0.0"
   },
   "dependencies": {
-    "wrangler": "4.171.0"
+    "@noble/curves": "2.4.0"
   }
 }

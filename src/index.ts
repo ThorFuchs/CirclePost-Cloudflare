@@ -16,7 +16,7 @@ function problem(status: number, code: string, title: string): Response {
     }),
     {
       status,
-      headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...(status===401?{"www-authenticate":'CDA-Signature realm="cda-v1"'}:{}) },
+      headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...(status===401?{"www-authenticate":'CirclePost-Signature realm="circlepost-v1"'}:{}) },
     },
   );
 }
@@ -27,7 +27,7 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/healthz") {
       return Response.json({
-        service: "Circle Delivery API",
+        service: "CirclePost Protocol",
         implementation: "Cloudflare reference scaffold",
         status: "not-conformant",
       });
@@ -36,7 +36,7 @@ export default {
     // CDA-D03: unassigned former draft route, independent of Circle/key state.
     // Do not read the body, resolve a Durable Object or consume a nonce.
     if (/^\/v1\/circles\/[^/]+\/welcomes\/?$/.test(url.pathname)) {
-      return problem(404, "cda.resource_not_found", "Resource not found.");
+      return problem(404, "circlepost.resource_not_found", "Resource not found.");
     }
 
     // CDA-D13: receipt and shared cursor path families are unassigned.
@@ -44,17 +44,17 @@ export default {
     const segments = url.pathname.split("/");
     if (segments[1] === "v1" && segments[2] === "circles" && segments[3] &&
         segments.slice(4).some(s => ["receipts","delivery-receipts","read-receipts","endpoint-receipts","acknowledgements","acks","cursors","read-markers"].includes(s))) {
-      return problem(404, "cda.resource_not_found", "Resource not found.");
+      return problem(404, "circlepost.resource_not_found", "Resource not found.");
     }
 
     if (url.pathname === "/v1" || url.pathname.startsWith("/v1/")) {
       return problem(
         501,
-        "cda.reference_provider_incomplete",
-        "CDA provider operations are not implemented; this scaffold fails closed.",
+        "circlepost.reference_provider_incomplete",
+        "CirclePost provider operations are not implemented; this scaffold fails closed.",
       );
     }
 
-    return problem(404, "cda.route_not_found", "Route not found.");
+    return problem(404, "circlepost.route_not_found", "Route not found.");
   },
 };
