@@ -61,7 +61,7 @@ function send(method,target,lines,body){
  checks++;
  return new Promise((done,fail)=>{
   const url=new URL(base),req=httpRequest({host:url.hostname,port:url.port,method,path:target,setHost:false,agent:false,
-   headers:["Host",url.host,...(body?["Content-Length",String(body.length)]:[]),...lines.flat()]},res=>{
+   headers:["Host",url.host,...(body&&!lines.some(([n])=>n==="Transfer-Encoding")?["Content-Length",String(body.length)]:[]),...lines.flat()]},res=>{
    const chunks=[];res.on("data",c=>chunks.push(c));
    res.on("end",()=>done({status:res.statusCode,body:JSON.parse(Buffer.concat(chunks).toString("utf8"))}));
   });
@@ -121,12 +121,15 @@ try{
  // A comma in Content-Type is a repeated field (CP-AP-001 §13): 400, not 415.
  const comma=await call("POST","/v1/admission/tokens",{headers:{"content-type":"application/json, application/json"},body:body([blindOne()],now)});
  assert.deepEqual([comma.status,comma.body.code],[400,"circlepost.invalid_request"]);
- // Message framing (CP-AP-001 §13).
+ // Message framing (CP-AP-001 §13). Chunked content is fine: the replayed
+ // request is judged by its body.
+ const chunked=await send("POST","/v1/admission/tokens",[["Content-Type","application/json"],["Transfer-Encoding","chunked"]],Buffer.from(body(pending,now)));
+ assert.deepEqual([chunked.status,chunked.body.code],[403,"circlepost.admission_rejected"]);
  // HTTP libraries refuse most malformed messages, so these enter at the issuer,
  // with storage that only records that the request passed every earlier check.
  const reached=0,wellFormed=body([blindOne()],now),size=Buffer.byteLength(wellFormed);
  const issue=createIssuer({keys:[],issuance:{maxTokensPerRequest:4}},{sql:{exec(){}},transactionSync:()=>({status:reached})},"delivery.example:8443",null,null);
- for(const [lines,status] of [[[],reached],[[["Content-Length",size]],reached],
+ for(const [lines,status] of [[[],reached],[[["Content-Length",size]],reached],[[["Transfer-Encoding","chunked"]],reached],
   [[["Content-Length",size],["Content-Length",size]],400],[[["Content-Length",size+", "+size]],400],[[["Content-Length","0"+size]],400],
   [[["Content-Length","+"+size]],400],[[["Content-Length",size+1]],400],[[["Content-Length",size-1]],400],
   [[["Content-Length",size],["Transfer-Encoding","chunked"]],400],[[["Transfer-Encoding","chunked"],["Transfer-Encoding","chunked"]],400],

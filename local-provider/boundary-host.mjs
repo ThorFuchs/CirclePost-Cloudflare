@@ -1,7 +1,9 @@
-// Runs the unchanged components for boundaries-selftest.mjs, inside the runtime
-// under test. TEST ENTRY ONLY: it sets the clock to any second and writes
-// stored values directly, because no client can reach sequence 2^64-2 or the
-// year 9999. No server, Worker or Durable Object of the service imports it.
+// Runs the unchanged components for boundaries-selftest.mjs and
+// request-cases-selftest.mjs, inside the runtime under test. TEST ENTRY ONLY:
+// it sets the clock to any second and writes stored values directly, because no
+// client can reach sequence 2^64-2 or the year 9999. No server, Worker or
+// Durable Object of the service imports it.
+import {createIssuer} from "../src/client-admission.mjs";
 import {DeliveryStore} from "../src/delivery-store.mjs";
 import {rawFromOwnedEnvelope} from "../src/first-provision.mjs";
 import {canonicalProvisionShape} from "../src/formation-descriptor.mjs";
@@ -34,6 +36,16 @@ export class BoundaryHost {
    case "request":{
     const r=await this.#store.handleExistingRequest(rawFromOwnedEnvelope(this.#envelope(a.request)));
     return {status:r.status,body:await r.json()};
+   }
+   // One token issuance (CP-CA-001 §4.1) by an issuer without keys or
+   // credentials. `counted` tells whether the request reached its counters.
+   case "issue":{
+    const storage=this.#storage=await this.#openStorage(),authority=new URL(a.origin).host;
+    this.#scope={offer:{origin:a.origin}};this.#store=null;
+    const issue=createIssuer({keys:[],enrollment:{},issuance:{maxTokensPerRequest:4,tokensPerCredentialPerDay:4,requestsPerMinute:60}},
+     storage,authority,()=>({now:this.#now,trustworthy:true,executionQualified:true}),null);
+    const {status,code}=await issue(rawFromOwnedEnvelope(this.#envelope(a.request)));
+    return {status,code,counted:storage.sql.exec("SELECT requests FROM admission_issuance_minutes").toArray().length};
    }
    case "retire":return this.#newStore().retireCommittedCircle();
    case "sql":
