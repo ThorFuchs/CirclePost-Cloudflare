@@ -138,9 +138,13 @@ function signatureParameters(value,route){
  const params="("+components.join(" ")+");created="+createdAt+";expires="+expiresAt+';keyid="'+tail[3]+'";nonce="'+tail[4]+'";tag="circlepost-v1"';
  return {label,createdAt,expiresAt,keyID:tail[3],nonce:tail[4],params};
 }
+// CP-AP-001 §13: a comma in Content-Type counts as a repeated field, so it is a
+// generic 400 and not an unsupported media type.
+export const repeatsContentType=values=>values!==undefined&&(values.length>1||values.some(v=>v.includes(",")));
 function proofSyntax(map,route){
  for(const k of map.keys())if(["authorization","cookie","range","content-encoding","trailer"].includes(k)||k.startsWith("if-"))return invalid();
- for(const k of ["content-type","content-digest","content-length","transfer-encoding","circlepost-message-id"])if((map.get(k)?.length??0)>1)return invalid();
+ for(const k of ["content-digest","content-length","transfer-encoding","circlepost-message-id"])if((map.get(k)?.length??0)>1)return invalid();
+ if(repeatsContentType(map.get("content-type")))return invalid();
  if(map.has("content-length")&&map.has("transfer-encoding"))return invalid();
  const bodyRequired=withContent.has(route.kind),cap=bodyRequired?(route.kind==="append"?65536:16384):0;
  let length=null;

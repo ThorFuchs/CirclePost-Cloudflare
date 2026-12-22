@@ -12,6 +12,7 @@
 // CircleID or a token nonce, the namespace never sees a credential.
 import {strictJSON} from "./strict-json.mjs";
 import {boundedBytes} from "./relay-envelope.mjs";
+import {repeatsContentType} from "./http-auth.mjs";
 
 export const PROFILE="circlepost-client-admission-v1";
 export const ISSUANCE_TARGET="/v1/admission/tokens";
@@ -83,6 +84,7 @@ export function createIssuer(admission,storage,authority,clock,rsa){
    if(["authorization","cookie","range","content-encoding","trailer","transfer-encoding","circlepost-member-id","signature-input",
        "signature","content-digest","circlepost-admission-token"].includes(n)||n.startsWith("if-"))return denied(400,"invalid_request");
   }
+  if(repeatsContentType(headers.get("content-type")))return denied(400,"invalid_request");
   if(!only("content-type","application/json"))return denied(415,"unsupported_media_type");
   let body;try{body=await boundedBytes(raw.body,MAX_BODY);}catch{return denied(413,"payload_too_large");}
   let v;try{v=strictJSON(body);}catch{return denied(400,"invalid_request");}

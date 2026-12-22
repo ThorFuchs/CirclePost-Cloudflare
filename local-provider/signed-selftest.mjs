@@ -92,6 +92,14 @@ try{
   assert.equal(await rawStatus(target),400,target+" is refused, not repaired");
  }
 
+ // Content-Type: absent or unsupported is 415; repeated, also by a comma, is a
+ // generic 400 (CP-AP-001 §13). Neither depends on stored state.
+ for(const path of [c.path,"/v1/formations/"+newID()]){
+  const activation=types=>send("POST",path+"/activation",types.map(t=>["Content-Type",t]),c.formation.confirmation);
+  for(const types of [[],["text/plain"],["application/json; charset=utf-8"]])refused(await activation(types),415,"unsupported_media_type");
+  for(const types of [["application/json, application/json"],["application/json,"],["application/json","application/json"]])refused(await activation(types),400,"invalid_request");
+ }
+
  // Formation: a second provision of the same FormationID, then activation.
  refused(await call(newMember(),"PUT",c.path,{body:c.formation.body}),401,"authentication_failed");
  assert.equal((await call(alice,"PUT",c.path,{body:c.formation.body})).status,200,"creator's identical retry");
