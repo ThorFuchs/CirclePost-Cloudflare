@@ -3,6 +3,7 @@
 // holds the order of CP-AP-001 §15 step 1: bounds, routing, media, framing and
 // proof syntax are decided before any namespace or Circle lookup, so an answer
 // to an unsigned request never depends on whether a Circle exists.
+import {ISSUANCE_TARGET} from "./client-admission.mjs";
 import {classifyRawTarget,preflightRawRequest} from "./http-auth.mjs";
 
 const TITLES={401:"Authentication failed.",404:"Resource not found.",503:"Provider unavailable."};
@@ -28,11 +29,17 @@ function provisioned(r){
  * `namespace.resolve(route)` returns a namespace lookup or a denial;
  * `namespace.provision(envelope)` the first-provision result.
  * `circle({circleID,formationID},envelope)` returns the Circle's Response.
+ * `issue(raw)` answers the CP-CA-001 issuance route; without it the route is
+ * unassigned.
  * An envelope holds the raw facts plus the owned `bodyBytes`, and can be
  * passed between Durable Objects.
  */
-export async function dispatch(raw,{origin,discovery,namespace,circle}){
+export async function dispatch(raw,{origin,discovery,namespace,circle,issue=null}){
  try{
+  if(issue&&raw.method==="POST"&&raw.rawTarget===ISSUANCE_TARGET){
+   const result=await issue(raw);
+   return result.kind==="issued"?json(200,result.body):problem(result);
+  }
   const classified=classifyRawTarget(raw.method,raw.rawTarget);
   if(classified.kind!=="route")return problem(classified);
   // No Push is advertised, so its routes are not resolved.

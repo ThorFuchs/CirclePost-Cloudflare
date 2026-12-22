@@ -81,8 +81,8 @@ export class NamespaceAdmission {
  // deliverReservedCircle(target,ownedEnvelope,offer) with target
  // {circleID,formationID}; retireCommittedCircle(target,offer). The
  // optional CircleID generator exists for deterministic isolated tests.
- // `admission` (optional, CP-CA-001): {verifyToken(raw,now) -> {tokenKeyID,
- // nonce,expiresAt}|null, newCirclesPerHour}; the namespace must have been
+ // `admission` (optional, CP-CA-001): {verifyToken(raw,now) resolves to
+ // {tokenKeyID,nonce,expiresAt}|null, newCirclesPerHour}; the namespace must have been
  // created with the admission tables.
  constructor(storage,offer,clock,deliverReservedCircle,retireCommittedCircle,circleIDGenerator=generateCircleID,{admission=null}={}){
   this.#admission=admission;
@@ -315,7 +315,8 @@ export class NamespaceAdmission {
   let token=null;
   if(this.#admission){
    const now=this.#sample();if(now===null)return firstUnavailable();
-   token=this.#admission.verifyToken(raw,now);
+   try{token=await this.#admission.verifyToken(raw,now);}catch{return firstUnavailable();}
+   if(this.#revoked)return firstUnavailable();
    if(!token)return admissionRequired();
   }
   const reservation=this.#reserve(prepared,token);

@@ -1,16 +1,18 @@
-// CP-CA-001 issuance self-test of the local harness over real loopback HTTP.
+// CP-CA-001 issuance and redemption self-test over real loopback HTTP, for both
+// runtimes: node (default) and CIRCLEPOST_LOCAL_RUNTIME=workerd.
 // The client side is an independent BigInt implementation of RFC 9474
 // Blind/Finalize (RSABSSA-SHA384-PSS-Deterministic) and RFC 9578 §6, so the
-// harness issuer (OpenSSL raw RSA) is checked against code it does not share.
-// Signed redemption is exercised by the SDK interop (CirclePost-SDK
-// scripts/circle-s04-interop.sh --admission). No conformance claim.
+// issuer (OpenSSL or Cloudflare's RSA-RAW) is checked against code it does not
+// share. No conformance claim.
 import assert from "node:assert/strict";
 import {createHash,createPublicKey,generateKeyPairSync,randomBytes,verify,constants} from "node:crypto";
 import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {createProvider,listen,loadCapabilities} from "./server.mjs";
-import {loadAdmission} from "./admission.mjs";
+import {spawn} from "node:child_process";
+import {createInterface} from "node:readline";
+import {fileURLToPath} from "node:url";
+import {newFormation,newMember,signedHeaders} from "./signed-client.mjs";
 
 const sha=(alg,b)=>createHash(alg).update(b).digest();
 const big=b=>BigInt("0x"+(Buffer.from(b).toString("hex")||"0"));
@@ -36,12 +38,17 @@ const {privateKey}=generateKeyPairSync("rsa",{modulusLength:2048,publicExponent:
 writeFileSync(join(dir,"issuer.pem"),privateKey.export({type:"pkcs8",format:"pem"}));
 writeFileSync(join(dir,"admission.json"),JSON.stringify({required:["provision"],attesters:["enrollment-token"],
  issuerKeys:[{privateKey:"issuer.pem",notAfter:4102444800}],
- issuance:{maxTokensPerRequest:4,tokensPerCredentialPerDay:6,requestsPerMinute:600},newCirclesPerHour:10,
+ issuance:{maxTokensPerRequest:4,tokensPerCredentialPerDay:6,requestsPerMinute:600},newCirclesPerHour:2,
  enrollmentTokens:[{sha256:b64(sha("sha256",secret))}]}));
-const capabilities=loadCapabilities(new URL("../vendor/circlepost-spec/capabilities-core.json",import.meta.url));
-const provider=createProvider({origin,dir:join(dir,"store"),capabilities,admission:loadAdmission(join(dir,"admission.json"))});
-const {server,port}=await listen(provider);
-const base="http://127.0.0.1:"+port;
+const runtime=process.env.CIRCLEPOST_LOCAL_RUNTIME??"node";
+const server=spawn(process.execPath,["--no-warnings",fileURLToPath(new URL("./server.mjs",import.meta.url)),"--origin",origin,
+ "--dir",join(dir,"store"),"--port","0","--control-port","0","--admission",join(dir,"admission.json")],{stdio:["ignore","pipe","inherit"]});
+const started=await new Promise((done,fail)=>{
+ server.once("exit",status=>fail(Error("server stopped with status "+status)));
+ createInterface({input:server.stdout}).on("line",line=>{const e=JSON.parse(line);if(e.kind==="circlepost-s04-local-provider")done(e);});
+});
+assert.equal(started.runtime,runtime);
+const base=started.listen;
 let checks=0;
 async function call(method,target,{headers={},body}={}){
  const r=await fetch(base+target,{method,headers,body});checks++;
@@ -100,8 +107,34 @@ try{
  const formation="AAECAwQFBgcICQoLDA0ODw";
  const unsigned=await call("PUT","/v1/formations/"+formation,{headers:{"content-type":"application/json","circlepost-admission-token":tokens[0]},body:"{}"});
  assert.equal(unsigned.status,401);
- console.log(JSON.stringify({kind:"CP_CA_001_LOCAL_ISSUANCE_SELFTEST",node:process.version,checks,
-  redemption:"NOT_RUN_HERE (see CirclePost-SDK scripts/circle-s04-interop.sh)",conformance:"NOT_RUN"}));
+ // An encoding at or above the modulus is malformed (RFC 9474 §4.3).
+ assert.equal((await post(body([{blinded:Buffer.alloc(256,0xff)}],now))).status,400);
+
+ // Redemption on first provision: one valid token buys exactly one Circle.
+ const provision=(token,mutate=x=>x)=>{
+  const at=Math.floor(Date.now()/1000),members=[newMember(),newMember()],f=newFormation(origin,members,at),path="/v1/formations/"+f.formationID;
+  const again=t=>call("PUT",path,{body:f.body,headers:mutate(Object.fromEntries([...signedHeaders(origin,members[0],{method:"PUT",target:path,body:f.body,created:at}),
+   ...(t?[["CirclePost-Admission-Token",t]]:[])]))});
+  return again(token).then(first=>({first,again}));
+ };
+ const refused=async token=>{const {first}=await provision(token);assert.deepEqual([first.status,first.body.code],[403,"circlepost.admission_required"]);};
+ const altered=Buffer.from(tokens[1],"base64url");altered[10]^=1;
+ await refused(null);await refused("x");await refused(altered.toString("base64url"));
+ const {first,again}=await provision(tokens[0]);
+ assert.equal(first.status,201,JSON.stringify(first.body));
+ assert.equal((await again(null)).status,200,"an identical retry needs no token");
+ await refused(tokens[0]);
+ const restart=await fetch(started.control+"/restart",{method:"POST"});assert.equal(restart.status,200);
+ await refused(tokens[0]);
+ // The same token twice at once: one Circle.
+ const race=await Promise.all([provision(tokens[1]),provision(tokens[1])]);
+ assert.deepEqual(race.map(r=>r.first.status).sort(),[201,403]);
+ // Two Circles this hour are the configured limit; the token stays unspent.
+ const {first:full}=await provision(tokens[2]);
+ assert.equal(full.status,503);assert.ok(Number(full.headers.get("retry-after"))>0&&Number(full.headers.get("retry-after"))<=3600);
+ console.log(JSON.stringify({kind:"CP_CA_001_LOCAL_SELFTEST",runtime,node:process.version,checks,conformance:"NOT_RUN"}));
 }finally{
- server.close();provider.close();rmSync(dir,{recursive:true,force:true});
+ const stopped=new Promise(done=>server.once("exit",done));
+ server.kill("SIGTERM");await stopped;
+ rmSync(dir,{recursive:true,force:true});
 }
