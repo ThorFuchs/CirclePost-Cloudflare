@@ -13,6 +13,7 @@ export type VerificationResult=Readonly<{kind:"verified-request";token:object}>|
 export function verifyExistingRequest(raw:RawIngress,pinnedOrigin:string,resolveExistingKey:(scope:Scope)=>Promise<(Scope&{algorithm:"ed25519";publicKey:Uint8Array})|null>|(Scope&{algorithm:"ed25519";publicKey:Uint8Array})|null):Promise<VerificationResult>;
 export function strictlyValidPublicKey(bytes:Uint8Array):boolean;
 export function repeatsContentType(values:readonly string[]|undefined):boolean;
+export function framing(headers:ReadonlyMap<string,readonly string[]>,cap:number):Readonly<{kind:"framing";length:number|null}>|Readonly<{kind:"denied";status:number;code:string}>;
 export function classifyRawTarget(method:string,target:string):unknown;
 export function takeVerifiedRequest(token:object):unknown;
 /** Internal initial candidate verification only; caller owns namespace eligibility. */

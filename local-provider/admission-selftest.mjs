@@ -13,6 +13,7 @@ import {spawn} from "node:child_process";
 import {request as httpRequest} from "node:http";
 import {createInterface} from "node:readline";
 import {fileURLToPath} from "node:url";
+import {createIssuer} from "../src/client-admission.mjs";
 import {newFormation,newMember,signedHeaders} from "./signed-client.mjs";
 
 const sha=(alg,b)=>createHash(alg).update(b).digest();
@@ -120,6 +121,20 @@ try{
  // A comma in Content-Type is a repeated field (CP-AP-001 §13): 400, not 415.
  const comma=await call("POST","/v1/admission/tokens",{headers:{"content-type":"application/json, application/json"},body:body([blindOne()],now)});
  assert.deepEqual([comma.status,comma.body.code],[400,"circlepost.invalid_request"]);
+ // Message framing (CP-AP-001 §13).
+ // HTTP libraries refuse most malformed messages, so these enter at the issuer,
+ // with storage that only records that the request passed every earlier check.
+ const reached=0,wellFormed=body([blindOne()],now),size=Buffer.byteLength(wellFormed);
+ const issue=createIssuer({keys:[],issuance:{maxTokensPerRequest:4}},{sql:{exec(){}},transactionSync:()=>({status:reached})},"delivery.example:8443",null,null);
+ for(const [lines,status] of [[[],reached],[[["Content-Length",size]],reached],
+  [[["Content-Length",size],["Content-Length",size]],400],[[["Content-Length",size+", "+size]],400],[[["Content-Length","0"+size]],400],
+  [[["Content-Length","+"+size]],400],[[["Content-Length",size+1]],400],[[["Content-Length",size-1]],400],
+  [[["Content-Length",size],["Transfer-Encoding","chunked"]],400],[[["Transfer-Encoding","chunked"],["Transfer-Encoding","chunked"]],400],
+  [[["Content-Length","16385"]],413],[[["CirclePost-Message-ID","x"]],400]]){
+  const answer=await issue({body:new Blob([wellFormed]).stream(),
+   headerOccurrences:[["Host","delivery.example:8443"],["Content-Type","application/json"],...lines.map(([n,v])=>[n,String(v)])]});
+  assert.equal(answer.status,status,JSON.stringify(lines));
+ }
  // An unsigned provision with a valid token is still a proof failure first.
  const formation="AAECAwQFBgcICQoLDA0ODw";
  const unsigned=await call("PUT","/v1/formations/"+formation,{headers:{"content-type":"application/json","circlepost-admission-token":tokens[0]},body:"{}"});
