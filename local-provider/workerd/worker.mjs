@@ -12,9 +12,21 @@ const clock=env=>({now:Math.floor(Date.now()/1000)+env.SETTINGS.clockOffset,trus
 const service=deliveryService({settings,clock});
 export const {NamespaceObject,CircleObject,AdmissionObject}=service;
 
+// A denial may come before the body is read. workerd then resets the connection,
+// and a client that is still sending can lose the answer. Read a bounded rest
+// first; at Cloudflare this is the edge's business.
+const MAX_REST=1<<20;
+async function readRest(body){
+ if(!body||body.locked)return;
+ try{
+  const reader=body.getReader();let size=0;
+  for(;;){const {done,value}=await reader.read();if(done||(size+=value.byteLength)>MAX_REST)break;}
+ }catch{}
+}
 export default {
  async fetch(request,env){
   const response=await service.fetch(request,env);
+  await readRest(request.body);
   // Method, target, status and problem code only, one line per request.
   let code;
   if(response.headers.get("content-type")==="application/problem+json")code=(await response.clone().json()).code;

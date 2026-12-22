@@ -103,6 +103,9 @@ try{
  assert.equal((await post(" "+body([blindOne()],now))).status,400);
  assert.equal((await post(body([1,2,3,4,5].map(blindOne),now))).status,400);
  assert.equal((await call("POST","/v1/admission/tokens",{headers:{"content-type":"text/plain"},body:"x"})).status,415);
+ // A comma in Content-Type is a repeated field (CP-AP-001 §13): 400, not 415.
+ const comma=await call("POST","/v1/admission/tokens",{headers:{"content-type":"application/json, application/json"},body:body([blindOne()],now)});
+ assert.deepEqual([comma.status,comma.body.code],[400,"circlepost.invalid_request"]);
  // An unsigned provision with a valid token is still a proof failure first.
  const formation="AAECAwQFBgcICQoLDA0ODw";
  const unsigned=await call("PUT","/v1/formations/"+formation,{headers:{"content-type":"application/json","circlepost-admission-token":tokens[0]},body:"{}"});

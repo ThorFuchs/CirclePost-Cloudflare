@@ -138,9 +138,13 @@ function signatureParameters(value,route){
  const params="("+components.join(" ")+");created="+createdAt+";expires="+expiresAt+';keyid="'+tail[3]+'";nonce="'+tail[4]+'";tag="circlepost-v1"';
  return {label,createdAt,expiresAt,keyID:tail[3],nonce:tail[4],params};
 }
+// CP-AP-001 §13: a comma in Content-Type counts as a repeated field, so it is a
+// generic 400 and not an unsupported media type.
+export const repeatsContentType=values=>values!==undefined&&(values.length>1||values.some(v=>v.includes(",")));
 function proofSyntax(map,route){
  for(const k of map.keys())if(["authorization","cookie","range","content-encoding","trailer"].includes(k)||k.startsWith("if-"))return invalid();
- for(const k of ["content-type","content-digest","content-length","transfer-encoding","circlepost-message-id"])if((map.get(k)?.length??0)>1)return invalid();
+ for(const k of ["content-length","transfer-encoding"])if((map.get(k)?.length??0)>1)return invalid();
+ if(repeatsContentType(map.get("content-type")))return invalid();
  if(map.has("content-length")&&map.has("transfer-encoding"))return invalid();
  const bodyRequired=withContent.has(route.kind),cap=bodyRequired?(route.kind==="append"?65536:16384):0;
  let length=null;
@@ -156,14 +160,18 @@ function proofSyntax(map,route){
  }else if(map.has("content-type")||map.has("content-digest")||map.has("transfer-encoding"))return invalid();
  if(route.kind!=="append"&&map.has("circlepost-message-id"))return invalid();
  let messageID;
- if(route.kind==="append"){
-  messageID=map.get("circlepost-message-id")?.[0];const match=typeof messageID==="string"?MID.exec(messageID):null;
+ // §13: a repeated proof field, also by a comma, is invalid proof. That is
+ // decided below, after framing, media type and the presence of a proof.
+ const messageIDs=map.get("circlepost-message-id")??[],repeatedID=messageIDs.length>1||messageIDs.some(v=>v.includes(","));
+ if(route.kind==="append"&&!repeatedID){
+  messageID=messageIDs[0];const match=typeof messageID==="string"?MID.exec(messageID):null;
   if(!match||match[0]!==messageID||Number(match[1])>MAX_TIME-86400)return invalid();
  }
  if(route.kind==="discovery")return {kind:"public",cap,length};
  const required=["circlepost-member-id","signature-input","signature"];
  if(required.every(k=>!map.has(k)))return deny(401,"authentication_required");
  try{
+  if(repeatedID)bad();
   const memberID=getOne(map,"circlepost-member-id");
   if(!isID(memberID)||(route.memberID!==undefined&&route.memberID!==memberID))bad();
   const parsed=signatureParameters(getOne(map,"signature-input"),route);

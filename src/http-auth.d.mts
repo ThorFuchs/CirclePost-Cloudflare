@@ -12,6 +12,7 @@ export type Scope={origin:string;circleID:string;memberID:string;keyID:string}|{
 export type VerificationResult=Readonly<{kind:"verified-request";token:object}>|Readonly<{kind:"denied";status:number;code:string;headers:Readonly<Record<string,string>>}>;
 export function verifyExistingRequest(raw:RawIngress,pinnedOrigin:string,resolveExistingKey:(scope:Scope)=>Promise<(Scope&{algorithm:"ed25519";publicKey:Uint8Array})|null>|(Scope&{algorithm:"ed25519";publicKey:Uint8Array})|null):Promise<VerificationResult>;
 export function strictlyValidPublicKey(bytes:Uint8Array):boolean;
+export function repeatsContentType(values:readonly string[]|undefined):boolean;
 export function classifyRawTarget(method:string,target:string):unknown;
 export function takeVerifiedRequest(token:object):unknown;
 /** Internal initial candidate verification only; caller owns namespace eligibility. */
