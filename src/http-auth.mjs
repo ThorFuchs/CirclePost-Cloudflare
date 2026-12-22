@@ -141,23 +141,29 @@ function signatureParameters(value,route){
 // CP-AP-001 §13: a comma in Content-Type counts as a repeated field, so it is a
 // generic 400 and not an unsupported media type.
 export const repeatsContentType=values=>values!==undefined&&(values.length>1||values.some(v=>v.includes(",")));
+/**
+ * CP-AP-001 §13 message framing. `cap` is the largest content of the operation,
+ * 0 without content. Resolves to the announced length, or null if there is none.
+ */
+export function framing(map,cap){
+ for(const k of ["content-length","transfer-encoding"])if((map.get(k)?.length??0)>1)return invalid();
+ if(map.has("transfer-encoding")&&(cap===0||map.has("content-length")))return invalid();
+ if(!map.has("content-length"))return {kind:"framing",length:null};
+ const value=map.get("content-length")[0];
+ if(!/^(0|[1-9][0-9]*)$/.test(value)||/[^0-9]/.test(value))return invalid();
+ if(value.length>5||Number(value)>cap)return cap?deny(413,"payload_too_large"):invalid();
+ return {kind:"framing",length:Number(value)};
+}
 function proofSyntax(map,route){
  for(const k of map.keys())if(["authorization","cookie","range","content-encoding","trailer"].includes(k)||k.startsWith("if-"))return invalid();
- for(const k of ["content-length","transfer-encoding"])if((map.get(k)?.length??0)>1)return invalid();
  if(repeatsContentType(map.get("content-type")))return invalid();
- if(map.has("content-length")&&map.has("transfer-encoding"))return invalid();
  const bodyRequired=withContent.has(route.kind),cap=bodyRequired?(route.kind==="append"?65536:16384):0;
- let length=null;
- if(map.has("content-length")){
-  const value=map.get("content-length")[0];
-  if(!/^(0|[1-9][0-9]*)$/.test(value)||/[^0-9]/.test(value))return invalid();
-  if(value.length>5||Number(value)>cap)return bodyRequired?deny(413,"payload_too_large"):invalid();
-  length=Number(value);
- }
+ const framed=framing(map,cap);if(framed.kind!=="framing")return framed;
+ const length=framed.length;
  if(bodyRequired){
   if(map.get("content-type")?.[0]!== (route.kind==="append"?"application/octet-stream":"application/json"))return deny(415,"unsupported_media_type");
   if(length===0)return invalid();
- }else if(map.has("content-type")||map.has("content-digest")||map.has("transfer-encoding"))return invalid();
+ }else if(map.has("content-type")||map.has("content-digest"))return invalid();
  if(route.kind!=="append"&&map.has("circlepost-message-id"))return invalid();
  let messageID;
  // §13: a repeated proof field, also by a comma, is invalid proof. That is
