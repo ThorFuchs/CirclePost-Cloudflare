@@ -1,8 +1,8 @@
-// The signed requests that all CirclePost implementations share
-// (vendor/circlepost-spec/http-request-cases.json, CP-E10 and CP-E11), against
-// the real store in the runtime of CIRCLEPOST_LOCAL_RUNTIME. The field lines
-// enter at the store's request entry, because an HTTP library may combine or
-// refuse them. No conformance claim.
+// The requests that all CirclePost implementations share
+// (vendor/circlepost-spec/http-request-cases.json, CP-E10 to CP-E12), against
+// the real store and token issuer in the runtime of CIRCLEPOST_LOCAL_RUNTIME.
+// The field lines enter at their request entries, because an HTTP library may
+// combine or refuse them. No conformance claim.
 import assert from "node:assert/strict";
 import {createPrivateKey} from "node:crypto";
 import {readFileSync} from "node:fs";
@@ -31,6 +31,13 @@ const accepted={append:201,head:200,rotation:201};
 try{
  const failures=[];
  for(const entry of cases)try{
+  if(entry.request==="admission"){
+   // The token key and evidence are invented, so a request that passes every
+   // HTTP check is counted and then rejected (CP-CA-001 §4.1).
+   assert.deepEqual(await run({op:"issue",now,origin,request:requestOf(entry)}),entry.status===null?
+    {status:403,code:"circlepost.admission_rejected",counted:1}:{status:entry.status,code:entry.code,counted:0});
+   continue;
+  }
   await active(now,SHORTEST,{circleID,members:[{memberID,keyID,publicKey,privateKey},newMember()]});
   // The Append of the fixture follows sequence 41.
   await sql(["UPDATE circle_meta SET head_sequence='41',retention_floor='42' WHERE singleton=1"]);

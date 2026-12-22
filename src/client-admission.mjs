@@ -81,7 +81,7 @@ export function createIssuer(admission,storage,authority,clock,rsa){
   const only=(name,value)=>{const v=headers.get(name);return v?.length===1&&v[0]===value;};
   if(!only("host",authority))return denied(400,"invalid_request");
   for(const n of headers.keys()){
-   if(["authorization","cookie","range","content-encoding","trailer","transfer-encoding","circlepost-member-id","signature-input",
+   if(["authorization","cookie","range","content-encoding","trailer","circlepost-member-id","signature-input",
        "signature","content-digest","circlepost-message-id"].includes(n)||n.startsWith("if-"))return denied(400,"invalid_request");
   }
   if(repeatsContentType(headers.get("content-type")))return denied(400,"invalid_request");
