@@ -114,6 +114,29 @@ try{
  h=fresh();refused(await send("GET",target,[...h,h.at(-1)]),401,"authentication_failed");
  refused(await call(alice,"GET",target,{created:now()-400}),401,"signature_expired");
 
+ // A repeated proof field, also by a comma, is invalid proof (CP-AP-001 §13).
+ // Earlier checks keep precedence (§15 step 1).
+ {
+  const append=c.circle+"/messages?atHead=0",body=Buffer.from("x");
+  const make=()=>signedHeaders(origin,alice,{method:"POST",target:append,body,messageID:newMessageID(now()),created:now()});
+  const names=["CirclePost-Member-ID","Signature-Input","Signature","Content-Digest","CirclePost-Message-ID"];
+  const twice=(h,name)=>[...h,h.find(([n])=>n===name)],comma=(h,name)=>h.map(([n,v])=>[n,n===name?v+", "+v:v]);
+  for(const name of names)for(const repeat of [twice,comma]){
+   refused(await send("POST",append,repeat(make(),name),body),401,"authentication_failed");
+   const text=repeat(make(),name).map(([n,v])=>[n,n==="Content-Type"?"text/plain":v]);
+   refused(await send("POST",append,text,body),415,"unsupported_media_type");
+  }
+  for(const name of ["Content-Digest","CirclePost-Message-ID"])for(const repeat of [twice,comma]){
+   const unproven=repeat(make(),name).filter(([n])=>!names.slice(0,3).includes(n));
+   refused(await send("POST",append,unproven,body),401,"authentication_required");
+   refused(await send("POST",append,repeat(make(),name),Buffer.alloc(65537)),413,"payload_too_large");
+   refused(await send("GET",target,[...fresh(),...repeat(make(),name).filter(([n])=>n===name)]),400,"invalid_request");
+  }
+  for(const change of [h=>h.filter(([n])=>n!=="CirclePost-Message-ID"),h=>h.map(([n,v])=>[n,n==="CirclePost-Message-ID"?"m1.x":v])]){
+   refused(await send("POST",append,change(make()),body),400,"invalid_request");
+  }
+ }
+
  // The ordered log: one winner per slot, idempotent retry, binary payloads.
  const append=(m,at,payload,messageID=newMessageID(now()))=>call(m,"POST",c.circle+"/messages?atHead="+at,{body:payload,messageID});
  const race=await Promise.all([alice,bob,carol].map(m=>append(m,0,Buffer.from(m.memberID))));
