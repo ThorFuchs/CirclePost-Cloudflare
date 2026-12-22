@@ -90,6 +90,8 @@ export class NamespaceAdmission {
   if(typeof circleIDGenerator!=="function")throw Error("invalid CircleID generator");
   this.#generate=circleIDGenerator;
  }
+ /** A revoked namespace never serves again; its owner opens a fresh one. */
+ get revoked(){return this.#revoked;}
  revokeExecution(){this.#revoked=true;this.#inflight=new WeakSet();this.#retirement=null;this.#audit=null;this.#checked=null;}
  #rows(q,...a){return rows(this.#storage,q,...a);}
  #one(q,...a){return one(this.#storage,q,...a);}
@@ -151,6 +153,15 @@ export class NamespaceAdmission {
   if(r.length>NAMESPACE_AUDIT_BATCH)return false;
   if(a.live!==m.live_count)throw Error("namespace audit final mismatch");
   this.#audit=null;this.#checked=current;return true;
+ }
+ // One bounded audit cut without a lookup; see DeliveryStore.reconcileStep.
+ reconcileStep(){
+  if(!this.#opened||this.#revoked)return firstUnavailable();
+  return this.#cut(()=>{
+   const m=this.#meta();
+   if(this.#sample(m)===null)return firstUnavailable();
+   return {kind:this.#auditStep(m)?"reconciled":"reconciling"};
+  });
  }
  #byFormation(formationID){
   const r=this.#rows("SELECT formation_id AS formationID,circle_id AS circleID,phase FROM circle_records WHERE formation_id=?",formationID);

@@ -9,7 +9,8 @@
   },
   "scripts": {
     "test": "node --experimental-transform-types --no-warnings --test tests/scaffold.test.mjs && node --experimental-transform-types --no-warnings tests/i01-c01-storage.mjs && node --experimental-transform-types --no-warnings backup-lab/local.mjs && npm run schema:check && npm run vendor:check",
-    "local:selftest": "s=\"$(local-provider/stage.sh)\" && node --experimental-transform-types --no-warnings \"$s/local-provider/selftest.mjs\" && node --experimental-transform-types --no-warnings \"$s/local-provider/admission-selftest.mjs\"",
+    "local:selftest": "s=\"$(local-provider/stage.sh)\" && node --experimental-transform-types --no-warnings \"$s/local-provider/selftest.mjs\" && node --experimental-transform-types --no-warnings \"$s/local-provider/admission-selftest.mjs\" && node \"$s/local-provider/signed-selftest.mjs\"",
+    "workerd:selftest": "export CIRCLEPOST_LOCAL_RUNTIME=workerd && s=\"$(local-provider/stage.sh)\" && node \"$s/local-provider/signed-selftest.mjs\"",
     "vendor:check": "cd vendor/circlepost-spec && sha256sum -c SHA256SUMS",
     "dev": "wrangler dev",
     "check": "tsc --noEmit",

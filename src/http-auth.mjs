@@ -237,9 +237,10 @@ export async function verifyInitialProvisionCandidate(raw,pinnedOrigin,resolveCr
 // Shared bounded, nondisclosing preflight: no key or namespace lookup,
 // no token, no admission. The private router calls this before custody
 // lookup; the actual scoped verifier repeats the checks on owned bytes.
+// Discovery passes with route kind "discovery"; it has no proof.
 export async function preflightRawRequest(raw,pinnedOrigin){
  const inspected=await inspectScopedRaw(raw,pinnedOrigin,false);
- return inspected.kind==="inspected"?Object.freeze({kind:"preflight",route:inspected.route}):inspected;
+ return inspected.kind==="inspected"?Object.freeze({kind:"preflight",route:inspected.route,body:inspected.bytes}):inspected;
 }
 async function inspectScopedRaw(raw,pinnedOrigin,initial){
  const host=canonicalOrigin(pinnedOrigin);
@@ -256,7 +257,6 @@ async function inspectScopedRaw(raw,pinnedOrigin,initial){
  const body=await collectBody(raw.body,p.cap,p.length);if(body.kind!=="body")return body;
  const bytes=body.bytes;
  if(withContent.has(route.kind)&&bytes.length===0)return invalid();
- if(p.kind==="public")return unavailable(); // no positive capability in C03.1
  if(p.digest){
   let digest;try{digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));}catch{return unavailable();}
   if(!eq(digest,p.digest))return failed();
@@ -267,6 +267,7 @@ async function verifyScopedRequest(raw,pinnedOrigin,resolveKey,initial){
  const inspected=await inspectScopedRaw(raw,pinnedOrigin,initial);
  if(inspected.kind!=="inspected")return inspected;
  const {route,p,bytes}=inspected;
+ if(p.kind==="public")return unavailable(); // discovery carries no proof to verify
  // Formation routes carry a FormationID scope; all other routes a provider-assigned CircleID scope.
  const scope=Object.freeze(route.formationID!==undefined?{origin:pinnedOrigin,formationID:route.formationID,memberID:p.memberID,keyID:p.keyID}:{origin:pinnedOrigin,circleID:route.circleID,memberID:p.memberID,keyID:p.keyID});
  if(typeof resolveKey!=="function")return unavailable();
