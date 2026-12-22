@@ -3,7 +3,7 @@
 // Synthetic payloads, no MLS; no conformance claim.
 import assert from "node:assert/strict";
 import {connect} from "node:net";
-import {newID,newMember,newMessageID,signedHeaders} from "./signed-client.mjs";
+import {newFormation,newID,newMember,newMessageID,signedHeaders} from "./signed-client.mjs";
 import {origin,refused,runtime,startProvider} from "./signed-harness.mjs";
 
 const {limits,port,now,send,call,control,advance,form,activate,allLogged,stop}=await startProvider();
@@ -24,6 +24,12 @@ try{
  for(const id of [c.circleID,newID()]){
   refused(await send("GET","/v1/circles/"+id+"/head"),401,"authentication_required");
   refused(await call(newMember(),"GET","/v1/circles/"+id+"/head"),401,"authentication_failed");
+ }
+ // Without client admission no request evaluates a token (CP-AP-001 §13).
+ {
+  const at=now(),members=[newMember(),newMember()],f=newFormation(origin,members,at),target="/v1/formations/"+f.formationID;
+  const headers=signedHeaders(origin,members[0],{method:"PUT",target,body:f.body,created:at});
+  assert.equal((await send("PUT",target,[...headers,["CirclePost-Admission-Token","x"],["CirclePost-Admission-Token","y"]],f.body)).status,201);
  }
  for(const target of ["/v1/./capabilities","/v1//capabilities","/v1/x/../capabilities","/v1/%63apabilities","/v1/capabilities?"]){
   assert.equal(await rawStatus(target),400,target+" is refused, not repaired");

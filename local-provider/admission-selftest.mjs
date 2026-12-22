@@ -10,6 +10,7 @@ import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {spawn} from "node:child_process";
+import {request as httpRequest} from "node:http";
 import {createInterface} from "node:readline";
 import {fileURLToPath} from "node:url";
 import {newFormation,newMember,signedHeaders} from "./signed-client.mjs";
@@ -54,6 +55,19 @@ async function call(method,target,{headers={},body}={}){
  const r=await fetch(base+target,{method,headers,body});checks++;
  return {status:r.status,headers:r.headers,body:await r.json()};
 }
+/** Sends header lines as given, including repeated names. */
+function send(method,target,lines,body){
+ checks++;
+ return new Promise((done,fail)=>{
+  const url=new URL(base),req=httpRequest({host:url.hostname,port:url.port,method,path:target,setHost:false,agent:false,
+   headers:["Host",url.host,...(body?["Content-Length",String(body.length)]:[]),...lines.flat()]},res=>{
+   const chunks=[];res.on("data",c=>chunks.push(c));
+   res.on("end",()=>done({status:res.statusCode,body:JSON.parse(Buffer.concat(chunks).toString("utf8"))}));
+  });
+  req.on("error",fail);req.end(body);
+ });
+}
+const field=(...tokens)=>tokens.map(t=>["CirclePost-Admission-Token",t]);
 try{
  // Discovery: the capability and the RFC 9578 §6.5 key encoding.
  const d=(await call("GET","/v1/capabilities")).body;
@@ -118,14 +132,44 @@ try{
   const at=Math.floor(Date.now()/1000),members=[newMember(),newMember()],f=newFormation(origin,members,at),path="/v1/formations/"+f.formationID;
   const again=t=>call("PUT",path,{body:f.body,headers:mutate(Object.fromEntries([...signedHeaders(origin,members[0],{method:"PUT",target:path,body:f.body,created:at}),
    ...(t?[["CirclePost-Admission-Token",t]]:[])]))});
-  return again(token).then(first=>({first,again}));
+  return again(token).then(first=>({first,again,members,f,path}));
  };
  const refused=async token=>{const {first}=await provision(token);assert.deepEqual([first.status,first.body.code],[403,"circlepost.admission_required"]);};
  const altered=Buffer.from(tokens[1],"base64url");altered[10]^=1;
  await refused(null);await refused("x");await refused(altered.toString("base64url"));
- const {first,again}=await provision(tokens[0]);
+ // The field is evaluated after the proof and the descriptor (CP-CA-001 §5.1),
+ // whatever it contains, and must occur exactly once.
+ {
+  const at=Math.floor(Date.now()/1000),members=[newMember(),newMember()];
+  const attempt=async(lines,{issued=at,created=at,alter=x=>x}={})=>{
+   const f=newFormation(origin,members,issued),target="/v1/formations/"+f.formationID;
+   const r=await send("PUT",target,[...alter(signedHeaders(origin,members[0],{method:"PUT",target,body:f.body,created})),...lines],f.body);
+   return [r.status,r.body.code.replace("circlepost.","")];
+  };
+  const unproven=h=>h.filter(([n])=>n.startsWith("Content-"));
+  const forged=h=>h.map(([n,v])=>n==="Signature"?[n,"cp=:"+randomBytes(64).toString("base64")+":"]:[n,v]);
+  for(const lines of [[],field("x"),field(""),field(tokens[0],tokens[0]),field(tokens[0]+", "+tokens[0]),field(tokens[0]+"="),field("x".repeat(4000))]){
+   assert.deepEqual(await attempt(lines),[403,"admission_required"]);
+   assert.deepEqual(await attempt(lines,{alter:unproven}),[401,"authentication_required"]);
+   assert.deepEqual(await attempt(lines,{alter:forged}),[401,"authentication_failed"]);
+   assert.deepEqual(await attempt(lines,{created:at-400}),[401,"signature_expired"]);
+   assert.deepEqual(await attempt(lines,{issued:at+3000}),[422,"semantic_error"]);
+  }
+ }
+ const {first,again,members,f,path}=await provision(tokens[0]);
  assert.equal(first.status,201,JSON.stringify(first.body));
  assert.equal((await again(null)).status,200,"an identical retry needs no token");
+ // Every other request ignores the field, also when it is malformed or repeated.
+ for(const lines of [field("x"),field("x","y"),field(tokens[1])]){
+  const signed=(m,method,target,body)=>send(method,target,[...signedHeaders(origin,m,{method,target,body,created:Math.floor(Date.now()/1000)}),...lines],body);
+  assert.equal((await signed(members[0],"PUT",path,f.body)).status,200,"provision retry");
+  for(const m of members)assert.ok([200,202].includes((await signed(m,"POST",path+"/activation",f.confirmation)).status),"activation");
+  assert.equal((await signed(members[1],"GET","/v1/circles/"+first.body.circleID+"/head")).status,200,"head");
+  assert.equal((await send("GET","/v1/capabilities",lines)).status,200,"discovery");
+  // CP-AP-001 §13 names issuance no exception: the request is judged by its body.
+  const issuance=await send("POST","/v1/admission/tokens",[["Content-Type","application/json"],...lines],Buffer.from(body(pending,now)));
+  assert.deepEqual([issuance.status,issuance.body.code],[403,"circlepost.admission_rejected"],"a replayed issuance request");
+ }
  await refused(tokens[0]);
  const restart=await fetch(started.control+"/restart",{method:"POST"});assert.equal(restart.status,200);
  await refused(tokens[0]);

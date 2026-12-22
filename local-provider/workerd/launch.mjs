@@ -11,7 +11,7 @@ import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
 import workerd from "workerd";
 
-const COMPATIBILITY_DATE="2026-11-30"; // as in wrangler.toml
+export const COMPATIBILITY_DATE="2026-11-30"; // as in wrangler.toml
 const START_MS=20000;
 const text=v=>JSON.stringify(v); // Cap'n Proto text literals take JSON escapes
 
@@ -43,6 +43,23 @@ async function startRelay(port){
   detach(){for(const link of links){const u=link.upstream;link.upstream=null;u?.destroy();}},
   attach(p){target=p;},
   close(){server.close();for(const link of links)link.upstream?.destroy();}};
+}
+
+/** Starts workerd with a configuration of one socket; `port` resolves once it listens. */
+export function serve(config,onLine){
+ const p=spawn(workerd.default??workerd,["serve",config,"--control-fd=3"],{stdio:["ignore","pipe","inherit","pipe"]});
+ createInterface({input:p.stdout}).on("line",onLine);
+ const port=new Promise((done,fail)=>{
+  const timer=setTimeout(()=>{p.kill("SIGKILL");fail(Error("workerd did not listen in time"));},START_MS);
+  const settle=(f,v)=>{clearTimeout(timer);f(v);};
+  p.once("error",e=>settle(fail,e));
+  p.once("exit",status=>settle(fail,Error("workerd stopped with status "+status)));
+  createInterface({input:p.stdio[3]}).on("line",line=>{
+   const event=JSON.parse(line);
+   if(event.event==="listen")settle(done,event.port);
+  });
+ });
+ return {process:p,port};
 }
 
 /**
@@ -93,22 +110,12 @@ const delivery :Workerd.Worker = (
   ],
 );
 `,{mode:0o600});
-  const p=spawn(workerd.default??workerd,["serve",config,"--control-fd=3"],{stdio:["ignore","pipe","inherit","pipe"]});
-  child=p;
-  createInterface({input:p.stdout}).on("line",line=>{
+  const started=serve(config,line=>{
    let entry=null;try{entry=JSON.parse(line);}catch{}
    if(entry?.kind==="request"){const {kind,...rest}=entry;log(rest);}else console.error(line);
   });
-  return new Promise((done,fail)=>{
-   const timer=setTimeout(()=>{p.kill("SIGKILL");fail(Error("workerd did not listen in time"));},START_MS);
-   const settle=(f,v)=>{clearTimeout(timer);f(v);};
-   p.once("error",e=>settle(fail,e));
-   p.once("exit",status=>settle(fail,Error("workerd stopped with status "+status)));
-   createInterface({input:p.stdio[3]}).on("line",line=>{
-    const event=JSON.parse(line);
-    if(event.event==="listen")settle(done,event.port);
-   });
-  });
+  child=started.process;
+  return started.port;
  }
  function stop(){
   const p=child;child=null;

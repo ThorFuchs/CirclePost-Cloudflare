@@ -11,7 +11,7 @@ mkdir -p "$stage/src" "$stage/local-provider/workerd" "$stage/vendor/circlepost-
 cp "$repo"/src/*.mjs "$stage/src/"
 cp "$here"/*.mjs "$stage/local-provider/"
 cp "$here"/workerd/*.mjs "$stage/local-provider/workerd/"
-cp "$repo/vendor/circlepost-spec/capabilities-core.json" "$stage/vendor/circlepost-spec/"
+cp "$repo/vendor/circlepost-spec/"{capabilities-core,wire-boundaries}.json "$stage/vendor/circlepost-spec/"
 printf '{"private":true,"type":"module"}\n' > "$stage/package.json"
 packages=(@noble/curves@2.4.0)
 if [ "${CIRCLEPOST_LOCAL_RUNTIME:-node}" = "workerd" ]; then packages+=(workerd@1.20261217.1 esbuild@0.28.2); fi
