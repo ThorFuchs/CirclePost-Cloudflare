@@ -9,7 +9,7 @@
 - `NamespaceAdmission` (`namespace-admission.mjs`): first provision and CircleID custody (reserved → committed).
 - `DeliveryStore` (`delivery-store.mjs`): proof verification and admission (`http-auth.mjs`), activation and abort, head, append, fetch, leave and key rotation, one store per Circle.
 - Discovery: the CirclePost-Spec fixture `capabilities-core.json`, vendored in `vendor/circlepost-spec/`. The service offer is derived from it and never defaulted.
-- Push routes answer 404, because the fixture advertises no Push.
+- Push is not offered. Its two routes answer `501 circlepost.feature_unavailable`, after the proof, membership, lifecycle, nonce and rate checks (CP-0001 §7.8).
 
 Routing is `src/dispatch.mjs`. Target, headers, body bounds and proof syntax are checked before any lookup. A request without proof gets `401 circlepost.authentication_required` whether or not the Circle exists; a proof for a Circle that was never committed gets `401 circlepost.authentication_failed`.
 
@@ -77,7 +77,7 @@ Use Node 22.5 or later (built-in SQLite) and npm. `stage.sh` copies exactly this
 
 The server prints one JSON line with the loopback address (and the control address, if enabled), then one line per answered request: method, target, status and the problem code. There are no payloads, keys or signatures in the log.
 
-`selftest.mjs` covers only the unsigned edges: discovery, unknown Circle, an unsigned provision that reserves nothing, malformed targets, unassigned receipt and Welcome paths, and Push. It also checks that custody state survives `restart()` and exercises the control listener (clock forward only, restart, no CirclePost route there). `admission-selftest.mjs` checks issuance with an independent BigInt RFC 9474 client, and redemption: missing, altered, reused and concurrent tokens, a restart and the hourly limit. `signed-selftest.mjs` runs the signed paths in both runtimes with its own signer (`signed-client.mjs`): formation, replay and duplicate rejection, concurrent appends, restart with a long log, isolation of Circles and leave. The full protocol with MLS is exercised by CirclePost-SDK `scripts/circle-s04-interop.sh <path to this checkout>`.
+`selftest.mjs` covers only the unsigned edges: discovery, unknown Circle, an unsigned provision that reserves nothing, malformed targets, unassigned receipt and Welcome paths, and Push. It also checks that custody state survives `restart()` and exercises the control listener (clock forward only, restart, no CirclePost route there). `admission-selftest.mjs` checks issuance with an independent BigInt RFC 9474 client, and redemption: missing, altered, reused and concurrent tokens, a restart and the hourly limit. `signed-selftest.mjs` runs the signed paths in both runtimes with its own signer (`signed-client.mjs`): formation, replay and duplicate rejection, concurrent appends, restart with a long log, isolation of Circles, Push denials and leave. The full protocol with MLS is exercised by CirclePost-SDK `scripts/circle-s04-interop.sh <path to this checkout>`.
 
 ## Run records
 

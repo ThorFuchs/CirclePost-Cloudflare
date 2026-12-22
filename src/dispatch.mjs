@@ -42,8 +42,6 @@ export async function dispatch(raw,{origin,discovery,namespace,circle,issue=null
   }
   const classified=classifyRawTarget(raw.method,raw.rawTarget);
   if(classified.kind!=="route")return problem(classified);
-  // No Push is advertised, so its routes are not resolved.
-  if(classified.route.kind.startsWith("push-"))return problem({status:404,code:"circlepost.resource_not_found"});
   const checked=await preflightRawRequest(raw,origin);
   if(checked.kind!=="preflight")return problem(checked);
   const route=checked.route;

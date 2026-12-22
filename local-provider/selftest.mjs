@@ -44,7 +44,8 @@ try{
  assert.equal((await call("GET","/v1/circles/"+circle+"/messages?after=01")).status,400);
  assert.equal((await call("POST","/v1/circles/"+circle+"/receipts")).body.code,"circlepost.resource_not_found");
  assert.equal((await call("GET","/v1/circles/"+circle+"/welcomes")).body.code,"circlepost.resource_not_found");
- assert.equal((await call("DELETE","/v1/circles/"+circle+"/push-subscriptions/"+circle)).status,404);
+ const push=await call("DELETE","/v1/circles/"+circle+"/push-subscriptions/"+circle);
+ assert.deepEqual([push.status,push.body.code],[401,"circlepost.authentication_required"]);
  assert.equal((await call("GET","/v2/anything")).status,404);
  assert.equal(seen.length,11);
 
