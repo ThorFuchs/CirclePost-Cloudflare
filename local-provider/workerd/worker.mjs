@@ -10,7 +10,7 @@ function settings(env){
 }
 const clock=env=>({now:Math.floor(Date.now()/1000)+env.SETTINGS.clockOffset,trustworthy:true,executionQualified:true});
 const service=deliveryService({settings,clock});
-export const {NamespaceObject,CircleObject}=service;
+export const {NamespaceObject,CircleObject,AdmissionObject}=service;
 
 export default {
  async fetch(request,env){

@@ -27,7 +27,6 @@ In workerd:
 - Namespace genesis is a separate operator step on a socket that is closed again before the public one opens.
 - The Worker reads the request target as received and does not repair it. Repeated header lines arrive joined; `src/request-view.mjs` counts a comma in a proof field as a duplicate, as CP-AP-001 §13 requires.
 - `POST /clock` and `POST /restart` both replace the process.
-- `--admission` is not supported.
 
 This shows that the components work under the Durable Object storage and concurrency rules. It says nothing about the Cloudflare network edge, replication, failover, eviction under load or a qualified clock.
 
@@ -54,9 +53,19 @@ Callers quiesce their CirclePost requests before a control request. Clients must
 
 ## Client admission (CP-CA-001)
 
-`--admission <config.json>` enables the candidate optional profile CP-CA-001 with the configuration format of CirclePost-Server (see its README): the `clientAdmission` capability, `POST /v1/admission/tokens` with the `enrollment-token` attester (`admission.mjs`, Node OpenSSL: raw RSA blind signing, RSASSA-PSS SHA-384 verification), and one token per first provision. Issuance state (replay digests, per-minute and per-credential-day counters) lives in `admission.sqlite`; the spent-token set and the `newCirclesPerHour` window live in the namespace store and are written in the reservation cut of `src/namespace-admission.mjs`, created at genesis only for an admission origin.
+`--admission <config.json>` enables the optional profile CP-CA-001 in both runtimes, with the configuration format of CirclePost-Server (see its README): the `clientAdmission` capability, `POST /v1/admission/tokens` with the `enrollment-token` attester, and one token per first provision. The profile is `src/client-admission.mjs`.
 
-Not supported here: `required` with `activation`. Activation is served by the Circle object, but the spent set must be one set per origin, and a Circle object cannot write the namespace store in its own transaction. A Durable Object design needs a decision on this (for example a dedicated admission object consulted before the activation is recorded, with the consequences for atomicity). The App Attest and Android attesters are not implemented. `admission-selftest.mjs` checks issuance with an independent BigInt RFC 9474 client; signed redemption runs in the SDK interop.
+| | Node | workerd |
+|---|---|---|
+| Blind signing and token verification | OpenSSL (`admission.mjs`) | WebCrypto with Cloudflare's `RSA-RAW` extension (`src/workers-rsa.mjs`) |
+| Issuance state: replay digests, per-minute and per-credential-day counters | `admission.sqlite` | an admission Durable Object |
+| Spent tokens and the `newCirclesPerHour` window | the namespace store | the namespace Durable Object |
+
+A token is spent in the same transaction that reserves the Circle. Credentials and redeemed tokens are never in the same store.
+
+**Tokens are redeemed when a Circle is created, not on activation.** This is the owner's decision of 2026-12-22. CP-CA-001 §5.2 requires the spent-token insertion and the activation in one transaction, and here they belong to different objects. The configuration refuses `required` with `activation`, so it is never advertised.
+
+The App Attest and Android attesters are not implemented. In workerd the issuer's private key is part of the local configuration file, readable by its owner only. A deployment would need a secret binding.
 
 ## Run
 
@@ -68,7 +77,7 @@ Use Node 22.5 or later (built-in SQLite) and npm. `stage.sh` copies exactly this
 
 The server prints one JSON line with the loopback address (and the control address, if enabled), then one line per answered request: method, target, status and the problem code. There are no payloads, keys or signatures in the log.
 
-`selftest.mjs` covers only the unsigned edges: discovery, unknown Circle, an unsigned provision that reserves nothing, malformed targets, unassigned receipt and Welcome paths, and Push. It also checks that custody state survives `restart()` and exercises the control listener (clock forward only, restart, no CirclePost route there). `signed-selftest.mjs` runs the signed paths in both runtimes with its own signer (`signed-client.mjs`): formation, replay and duplicate rejection, concurrent appends, restart with a long log, isolation of Circles and leave. The full protocol with MLS is exercised by CirclePost-SDK `scripts/circle-s04-interop.sh <path to this checkout>`.
+`selftest.mjs` covers only the unsigned edges: discovery, unknown Circle, an unsigned provision that reserves nothing, malformed targets, unassigned receipt and Welcome paths, and Push. It also checks that custody state survives `restart()` and exercises the control listener (clock forward only, restart, no CirclePost route there). `admission-selftest.mjs` checks issuance with an independent BigInt RFC 9474 client, and redemption: missing, altered, reused and concurrent tokens, a restart and the hourly limit. `signed-selftest.mjs` runs the signed paths in both runtimes with its own signer (`signed-client.mjs`): formation, replay and duplicate rejection, concurrent appends, restart with a long log, isolation of Circles and leave. The full protocol with MLS is exercised by CirclePost-SDK `scripts/circle-s04-interop.sh <path to this checkout>`.
 
 ## Run records
 
@@ -76,6 +85,5 @@ Interop run records of earlier harness revisions are preserved under the Git tag
 
 NOT_RUN:
 - Circle capacity and the daily Append budget, key budget exhaustion;
-- client admission in workerd;
 - any real TLS edge or Cloudflare deployment;
 - the provider conformance catalogue.

@@ -50,7 +50,7 @@ async function startRelay(port){
  * result has the port, `restart()` (a new process over the same files) and
  * `close()`.
  */
-export async function startWorkerd({origin,dir,offer,capabilities,port=0,offset=()=>0,log=()=>{}}){
+export async function startWorkerd({origin,dir,offer,capabilities,admission=null,port=0,offset=()=>0,log=()=>{}}){
  dir=resolve(dir);
  const state=join(dir,"objects"),bundle=join(dir,"worker.js"),marker=join(dir,"namespace-created");
  mkdirSync(state,{recursive:true});
@@ -61,8 +61,9 @@ export async function startWorkerd({origin,dir,offer,capabilities,port=0,offset=
  let child=null;
 
  async function start(operator){
-  const settings={origin,offer,discovery:capabilities,aliases,clockOffset:offset()};
+  const settings={origin,offer,capabilities,admission,aliases,clockOffset:offset()};
   const config=join(dir,"workerd.capnp");
+  // Readable by the owner only: with admission it holds the issuer's keys.
   writeFileSync(config,`@0xd2f1a7c35be84960;
 using Workerd = import "/workerd/workerd.capnp";
 const config :Workerd.Config = (
@@ -81,15 +82,17 @@ const delivery :Workerd.Worker = (
   durableObjectNamespaces = [
     (className = "NamespaceObject", uniqueKey = "namespace", enableSql = true),
     (className = "CircleObject", uniqueKey = "circles", enableSql = true),
+    (className = "AdmissionObject", uniqueKey = "admission", enableSql = true),
   ],
   durableObjectStorage = (localDisk = "objects"),
   bindings = [
     (name = "NAMESPACE", durableObjectNamespace = "NamespaceObject"),
     (name = "CIRCLES", durableObjectNamespace = "CircleObject"),
+    (name = "ADMISSION", durableObjectNamespace = "AdmissionObject"),
     (name = "SETTINGS", json = ${text(JSON.stringify(settings))}),
   ],
 );
-`);
+`,{mode:0o600});
   const p=spawn(workerd.default??workerd,["serve",config,"--control-fd=3"],{stdio:["ignore","pipe","inherit","pipe"]});
   child=p;
   createInterface({input:p.stdout}).on("line",line=>{
