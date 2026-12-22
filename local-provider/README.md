@@ -77,13 +77,12 @@ Use Node 22.5 or later (built-in SQLite) and npm. `stage.sh` copies exactly this
 
 The server prints one JSON line with the loopback address (and the control address, if enabled), then one line per answered request: method, target, status and the problem code. There are no payloads, keys or signatures in the log.
 
-`selftest.mjs` covers only the unsigned edges: discovery, unknown Circle, an unsigned provision that reserves nothing, malformed targets, unassigned receipt and Welcome paths, and Push. It also checks that custody state survives `restart()` and exercises the control listener (clock forward only, restart, no CirclePost route there). `admission-selftest.mjs` checks issuance with an independent BigInt RFC 9474 client, and redemption: missing, altered, reused and concurrent tokens, a restart and the hourly limit. `signed-selftest.mjs` runs the signed paths in both runtimes with its own signer (`signed-client.mjs`): formation, replay and duplicate rejection, concurrent appends, restart with a long log, isolation of Circles, Push denials and leave. The full protocol with MLS is exercised by CirclePost-SDK `scripts/circle-s04-interop.sh <path to this checkout>`.
+`selftest.mjs` covers only the unsigned edges: discovery, unknown Circle, an unsigned provision that reserves nothing, malformed targets, unassigned receipt and Welcome paths, and Push. It also checks that custody state survives `restart()` and exercises the control listener (clock forward only, restart, no CirclePost route there). `admission-selftest.mjs` checks issuance with an independent BigInt RFC 9474 client, and redemption: missing, altered, reused and concurrent tokens, a restart and the hourly limit. `signed-selftest.mjs` runs the signed paths in both runtimes with its own signer (`signed-client.mjs`): formation, replay and duplicate rejection, concurrent appends, restart with a long log, isolation of Circles, Push denials and leave. `limits-selftest.mjs` reaches the daily Append budget, the message and byte capacity of a Circle and the lifetime key budget with smaller limits (`--capabilities`), and checks that a large backlog of expired rows causes no refusals. The full protocol with MLS is exercised by CirclePost-SDK `scripts/circle-s04-interop.sh <path to this checkout>`.
 
 ## Run records
 
 Interop run records of earlier harness revisions are preserved under the Git tag `cda-history-draft21`; they are not evidence for this edition.
 
 NOT_RUN:
-- Circle capacity and the daily Append budget, key budget exhaustion;
 - any real TLS edge or Cloudflare deployment;
 - the provider conformance catalogue.

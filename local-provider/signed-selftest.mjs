@@ -1,62 +1,12 @@
 // Signed self-test of the local Delivery Service over real loopback HTTP, for
-// both runtimes: node (default) and CIRCLEPOST_LOCAL_RUNTIME=workerd. It starts
-// server.mjs as its own process and uses the independent signer of
-// signed-client.mjs. Synthetic payloads, no MLS; no conformance claim.
+// both runtimes: node (default) and CIRCLEPOST_LOCAL_RUNTIME=workerd.
+// Synthetic payloads, no MLS; no conformance claim.
 import assert from "node:assert/strict";
-import {spawn} from "node:child_process";
-import {request as httpRequest} from "node:http";
 import {connect} from "node:net";
-import {mkdtempSync,readFileSync,rmSync} from "node:fs";
-import {tmpdir} from "node:os";
-import {join} from "node:path";
-import {createInterface} from "node:readline";
-import {fileURLToPath} from "node:url";
-import {newFormation,newID,newMember,newMessageID,signedHeaders} from "./signed-client.mjs";
+import {newID,newMember,newMessageID,signedHeaders} from "./signed-client.mjs";
+import {origin,refused,runtime,startProvider} from "./signed-harness.mjs";
 
-const runtime=process.env.CIRCLEPOST_LOCAL_RUNTIME??"node",origin="https://delivery.example:8443";
-const dir=mkdtempSync(join(tmpdir(),"circlepost-signed-selftest-"));
-const server=spawn(process.execPath,["--no-warnings",fileURLToPath(new URL("./server.mjs",import.meta.url)),
- "--origin",origin,"--dir",dir,"--port","0","--control-port","0"],{stdio:["ignore","pipe","inherit"]});
-let logged=0,sent=0,offset=0;
-const started=await new Promise((done,fail)=>{
- server.once("exit",status=>fail(Error("server stopped with status "+status)));
- createInterface({input:server.stdout}).on("line",line=>{
-  const entry=JSON.parse(line);
-  if(entry.kind==="request")logged++;
-  if(entry.kind==="circlepost-s04-local-provider")done(entry);
- });
-});
-assert.equal(started.runtime,runtime);
-const port=Number(new URL(started.listen).port);
-const now=()=>Math.floor(Date.now()/1000)+offset;
-
-// node:http sends header pairs as given, including repeated names.
-function send(method,target,headers=[],body){
- sent++;
- return new Promise((done,fail)=>{
-  const req=httpRequest({host:"127.0.0.1",port,method,path:target,setHost:false,agent:false,
-   headers:["Host","127.0.0.1:"+port,...(body||method!=="GET"?["Content-Length",String(body?.length??0)]:[]),...headers.flat()]},res=>{
-   const chunks=[];
-   res.on("data",c=>chunks.push(c));
-   res.on("end",()=>{
-    assert.equal(res.headers["cache-control"],"no-store",method+" "+target);
-    const value=JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    done({status:res.statusCode,headers:res.headers,body:value,code:value.code?.replace("circlepost.","")});
-   });
-  });
-  req.on("error",fail);
-  req.end(body);
- });
-}
-const call=(member,method,target,{body,messageID,...signature}={})=>
- send(method,target,signedHeaders(origin,member,{method,target,body,messageID,created:now(),...signature}),body);
-async function control(path,body){
- const r=await fetch(started.control+path,{method:"POST",body:body&&JSON.stringify(body)});
- assert.equal(r.status,200);
- return r.json();
-}
-async function advance(seconds){offset=(await control("/clock",{advanceSeconds:seconds})).offset;}
-const refused=(r,status,code)=>assert.deepEqual([r.status,r.code],[status,code]);
+const {limits,port,now,send,call,control,advance,form,activate,allLogged,stop}=await startProvider();
 /** The bytes of a request line and headers that no HTTP client would send. */
 function rawStatus(target){
  return new Promise((done,fail)=>{
@@ -64,19 +14,6 @@ function rawStatus(target){
   let data="";
   socket.on("data",d=>data+=d);socket.on("error",fail);socket.on("close",()=>done(Number(data.split(" ")[1])));
  });
-}
-
-async function form(count){
- const members=Array.from({length:count},newMember),formation=newFormation(origin,members,now()),path="/v1/formations/"+formation.formationID;
- const provisioned=await call(members[0],"PUT",path,{body:formation.body});
- assert.equal(provisioned.status,201,JSON.stringify(provisioned.body));
- assert.equal(provisioned.body.state,"pending");
- return {members,formation,path,circle:"/v1/circles/"+provisioned.body.circleID,circleID:provisioned.body.circleID};
-}
-async function activate({members,formation,path}){
- let last;
- for(const m of members)last=await call(m,"POST",path+"/activation",{body:formation.confirmation});
- assert.equal(last.body.state,"active",JSON.stringify(last.body));
 }
 
 try{
@@ -188,7 +125,7 @@ try{
  refused(await send("PUT",once,onceHeaders,registration),401,"nonce_replayed");
  refused(await unregister(emil,p.circle),501,"feature_unavailable");
  // It uses the member's data budget (CP-RL-001 §3), not the control budget.
- const budget=JSON.parse(readFileSync(new URL("../vendor/circlepost-spec/capabilities-core.json",import.meta.url))).limits.dataRequestsPerMemberPerMinute;
+ const budget=limits.dataRequestsPerMemberPerMinute;
  await advance(60-now()%60);
  for(let i=0;i<budget;i++)refused(await unregister(dora,p.circle),501,"feature_unavailable");
  refused(await unregister(dora,p.circle),429,"rate_limited");
@@ -208,11 +145,6 @@ try{
  assert.deepEqual([closed.body.state,closed.body.head],["closed","140"]);
  assert.equal((await append(alice,140,Buffer.from("late"))).status,410);
 
- for(let i=0;i<50&&logged<sent+5;i++)await new Promise(r=>setTimeout(r,20));
- assert.equal(logged,sent+5,"one log line per request");
- console.log(JSON.stringify({kind:"LOCAL_PROVIDER_SIGNED_SELFTEST",runtime,node:process.version,requests:logged,conformance:"NOT_RUN",deployment:"NONE"}));
-}finally{
- const stopped=new Promise(done=>server.once("exit",done));
- server.kill("SIGTERM");await stopped;
- rmSync(dir,{recursive:true,force:true});
-}
+ const requests=await allLogged(5);
+ console.log(JSON.stringify({kind:"LOCAL_PROVIDER_SIGNED_SELFTEST",runtime,node:process.version,requests,conformance:"NOT_RUN",deployment:"NONE"}));
+}finally{await stop();}

@@ -39,6 +39,12 @@ const ID=/^[A-Za-z0-9_-]{21}[AQgw]$/;
 const DECIMAL=/^(0|[1-9][0-9]*)$/;
 const denied=(status,code,extra={})=>({kind:"denied",status,code,...extra});
 const unavailable=()=>denied(503,"circlepost.delivery_service_unavailable");
+// A cut that removed a full batch of expired rows and left more. It committed
+// its progress and granted nothing; the caller repeats the whole cut.
+const BACKLOG=Object.freeze(unavailable());
+// Repeated cuts per request. A larger backlog answers 503 and continues with
+// the next request.
+const DRAIN_STEPS=128;
 const unauthorized=()=>denied(401,"circlepost.authentication_failed");
 const signatureExpired=()=>denied(401,"circlepost.signature_expired");
 const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
@@ -227,6 +233,16 @@ export class DeliveryStore {
  #cut(f){
   try{return this.#storage.transactionSync(f);}
   catch{this.revokeExecution();return unavailable();}
+ }
+ // Expired nonces and messages of a busy Circle that was quiet for a while
+ // exceed one batch. Every repetition is its own bounded transaction, samples
+ // the clock and checks eligibility again.
+ #drainedCut(f){
+  for(let i=0;i<DRAIN_STEPS;i++){
+   const result=this.#cut(f);
+   if(result!==BACKLOG)return result;
+  }
+  return unavailable();
  }
  #catalog(){return JSON.stringify(this.#rows("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type,name"));}
  #tables(){return this.#rows("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map(r=>r.name);}
@@ -782,7 +798,7 @@ export class DeliveryStore {
    catch{this.revokeExecution();return unavailable();}
    if(this.#revoked)return unavailable();
   }
-  const result=this.#cut(()=>{
+  const result=this.#drainedCut(()=>{
    const meta=this.#readMeta(),member=this.#readMatchingKey(meta,proof);
    if(!member)return unauthorized();
    const now=this.#sampleClock(meta);
@@ -797,7 +813,7 @@ export class DeliveryStore {
    // Inclusive proof retention: expire < now, never <= now. Bounded cleanup
    // uses the integer expiry index; a backlog is availability denial, not eviction.
    this.#exec(STORAGE_QUERIES.pruneNonce,now,STORAGE_BATCH_ROWS);
-   if(this.#rows(STORAGE_QUERIES.expiredNonce,now).length)return unavailable();
+   if(this.#rows(STORAGE_QUERIES.expiredNonce,now).length)return BACKLOG;
    if(this.#rows("SELECT 1 AS found FROM request_nonces WHERE member_id=? AND key_id=? AND nonce=?",proof.memberID,proof.keyID,proof.nonce).length)return denied(401,"circlepost.nonce_replayed");
    const data=w.minute===minute?w.data:0,control=w.minute===minute?w.control:0;
    const controlLane=controlOperation(op.kind);
@@ -831,7 +847,7 @@ export class DeliveryStore {
   // Scheduled independent cleanup remains mandatory (C04).
   if(controlOperation(record.operation.kind))return {meta:currentMeta,now,receipt:eligible.receipt,rotation:eligible.rotation};
   const refreshed=this.#refreshRetention(currentMeta,now);
-  return refreshed?{meta:refreshed,now}:{denial:unavailable()};
+  return refreshed?{meta:refreshed,now}:{denial:BACKLOG};
  }
  #refreshRetention(m,now){
   const {h,f}=this.#facts(m);
@@ -1055,7 +1071,7 @@ export class DeliveryStore {
  #head(grant){
   if(this.#revoked)return unavailable();
   const r=this.#takeGrant(grant,"head");if(!r)return unauthorized();
-  return this.#cut(()=>{
+  return this.#drainedCut(()=>{
    const c=this.#currentOperation(r);if(c.denial)return c.denial;const m=c.meta;
    const body={state:m.circleState,head:m.headSequence,retentionFloor:m.retentionFloor,minimumRetentionSeconds:m.retentionSeconds};
    if(m.circleState==="closed")body.closedAt=m.closedAt;
@@ -1067,12 +1083,12 @@ export class DeliveryStore {
  #unsupportedPush(grant,kind){
   if(this.#revoked)return unavailable();
   const r=this.#takeGrant(grant,kind);if(!r)return unauthorized();
-  return this.#cut(()=>this.#currentOperation(r).denial??denied(501,"circlepost.feature_unavailable"));
+  return this.#drainedCut(()=>this.#currentOperation(r).denial??denied(501,"circlepost.feature_unavailable"));
  }
  #fetch(grant){
   if(this.#revoked)return unavailable();
   const r=this.#takeGrant(grant,"fetch");if(!r)return unauthorized();
-  return this.#cut(()=>{
+  return this.#drainedCut(()=>{
    const c=this.#currentOperation(r);if(c.denial)return c.denial;const m=c.meta,op=r.operation;
    const h=seq(m.headSequence),f=seq(m.retentionFloor,MAX_FLOOR),after=seq(op.after,MAX_FLOOR);
    if(after>h)return denied(400,"circlepost.cursor_ahead");
@@ -1124,7 +1140,7 @@ export class DeliveryStore {
   const r=this.#takeGrant(grant,"append");if(!r)return unauthorized();
   const op=r.operation,payload=op.payload;
   let digest;try{digest=base64url(new Uint8Array(await crypto.subtle.digest("SHA-256",payload)));}catch{this.revokeExecution();return unavailable();}
-  return this.#cut(()=>{
+  return this.#drainedCut(()=>{
    const c=this.#currentOperation(r);if(c.denial)return c.denial;const m=c.meta,now=c.now;
    const existing=this.#rows("SELECT sequence,payload,payload_sha256 AS digest,stored_at AS storedAt FROM messages WHERE sender_member_id=? AND message_id=?",r.proof.memberID,op.messageID);
    if(existing.length>1)throw Error("duplicate MessageID");
