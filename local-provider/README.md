@@ -11,7 +11,25 @@
 - Discovery: the CirclePost-Spec fixture `capabilities-core.json`, vendored in `vendor/circlepost-spec/`. The service offer is derived from it and never defaulted.
 - Push routes answer 404, because the fixture advertises no Push.
 
-Routing uses `classifyRawTarget`; nothing reaches a store before the target is classified. A Circle that was never committed answers `401 circlepost.authentication_failed`.
+Routing is `src/dispatch.mjs`. Target, headers, body bounds and proof syntax are checked before any lookup. A request without proof gets `401 circlepost.authentication_required` whether or not the Circle exists; a proof for a Circle that was never committed gets `401 circlepost.authentication_failed`.
+
+## Runtimes
+
+| `CIRCLEPOST_LOCAL_RUNTIME` | Host |
+|---|---|
+| `node` (default) | `server.mjs` in one Node process, storage through `node-storage.mjs` |
+| `workerd` | `src/delivery-objects.mjs` in workerd, Cloudflare's Workers runtime: a Worker, one namespace Durable Object and one Durable Object per Circle, with native SQLite storage and private RPC between them |
+
+Both use the same dispatch, the same component ownership (`src/executions.mjs`), command line, log lines and control routes, so a client run can be compared line by line. Set the variable for `stage.sh` and for `server.mjs`.
+
+In workerd:
+- `workerd/launch.mjs` bundles `workerd/worker.mjs`, writes a workerd configuration and starts the process. A TCP relay in front of it passes bytes through unchanged and keeps client connections open across a restart.
+- Namespace genesis is a separate operator step on a socket that is closed again before the public one opens.
+- The Worker reads the request target as received and does not repair it. Repeated header lines arrive joined; `src/request-view.mjs` counts a comma in a proof field as a duplicate, as CP-AP-001 §13 requires.
+- `POST /clock` and `POST /restart` both replace the process.
+- `--admission` is not supported.
+
+This shows that the components work under the Durable Object storage and concurrency rules. It says nothing about the Cloudflare network edge, replication, failover, eviction under load or a qualified clock.
 
 ## Deliberate substitutions
 
@@ -20,9 +38,9 @@ These keep the harness local. Each one is a stand-in, not evidence of the real t
 | Real target | Harness |
 |---|---|
 | TLS edge with a verifier view of the configured origin (CDA-D14) | Plain HTTP on the loopback interface. The external origin is configured (default `https://delivery.example:8443`). A `Host` that names the loopback listener is replaced by that origin's authority, as the edge would present it. The adapter flags of `RawIngress` are asserted by this harness, not qualified. |
-| SQLite-backed Durable Objects (workerd) | Node's built-in SQLite through a minimal storage shim (`node-storage.mjs`: `sql.exec().toArray()`, `transactionSync`, `sync`). It does not model replication, output gates, failover or the observed silent-rollback limitation. |
+| SQLite-backed Durable Objects on Cloudflare | Local workerd, or Node's built-in SQLite through a minimal storage shim (`node-storage.mjs`: `sql.exec().toArray()`, `transactionSync`, `sync`). It does not model replication, output gates, failover or the observed silent-rollback limitation. |
 | Qualified clock | This host's wall clock, trusted as is. With `--control-port`, the clock is the wall clock plus a test offset that only moves forward. |
-| Object restart after a fault | After a 503, the next request gets a fresh store or namespace execution. With `--control-port`, `POST /restart` drops every execution and storage handle and reopens from the files. |
+| Object restart after a fault | After a fault, the next request gets a fresh store or namespace execution. The restart audit of stored rows is finished before a request is served, in cuts of 128 rows. With `--control-port`, `POST /restart` drops every execution and storage handle and reopens from the files. |
 
 ## Test control
 
@@ -50,7 +68,7 @@ Use Node 22.5 or later (built-in SQLite) and npm. `stage.sh` copies exactly this
 
 The server prints one JSON line with the loopback address (and the control address, if enabled), then one line per answered request: method, target, status and the problem code. There are no payloads, keys or signatures in the log.
 
-`selftest.mjs` covers only the unsigned edges: discovery, unknown Circle, an unsigned provision that reserves nothing, malformed targets, unassigned receipt and Welcome paths, and Push. It also checks that custody state survives `restart()` and exercises the control listener (clock forward only, restart, no CirclePost route there). The signed paths are exercised by an independent client: CirclePost-SDK `scripts/circle-s04-interop.sh <path to this checkout>`.
+`selftest.mjs` covers only the unsigned edges: discovery, unknown Circle, an unsigned provision that reserves nothing, malformed targets, unassigned receipt and Welcome paths, and Push. It also checks that custody state survives `restart()` and exercises the control listener (clock forward only, restart, no CirclePost route there). `signed-selftest.mjs` runs the signed paths in both runtimes with its own signer (`signed-client.mjs`): formation, replay and duplicate rejection, concurrent appends, restart with a long log, isolation of Circles and leave. The full protocol with MLS is exercised by CirclePost-SDK `scripts/circle-s04-interop.sh <path to this checkout>`.
 
 ## Run records
 
@@ -58,6 +76,6 @@ Interop run records of earlier harness revisions are preserved under the Git tag
 
 NOT_RUN:
 - Circle capacity and the daily Append budget, key budget exhaustion;
-- workerd/Miniflare hosting of the same flow;
+- client admission in workerd;
 - any real TLS edge or Cloudflare deployment;
 - the provider conformance catalogue.

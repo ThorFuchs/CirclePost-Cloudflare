@@ -1,6 +1,6 @@
 // Unsigned routing self-test of the local provider harness over real loopback HTTP.
 // It checks the adapter and the fail-closed edges only; the signed paths are
-// exercised by an independent client (Circle SDK, scripts/circle-s04-interop.sh).
+// exercised by signed-selftest.mjs and by CirclePost-SDK scripts/circle-s04-interop.sh.
 import assert from "node:assert/strict";
 import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
@@ -28,7 +28,9 @@ try{
 
  const unknown=await call("GET","/v1/circles/"+circle+"/head");
  assert.equal(unknown.status,401);
- assert.equal(unknown.body.code,"circlepost.authentication_failed");
+ // CP-AP-001 §15 step 2: missing proof is authentication_required for every
+ // Circle, so an unsigned request does not learn whether this one exists.
+ assert.equal(unknown.body.code,"circlepost.authentication_required");
  assert.equal(unknown.headers.get("www-authenticate"),'CirclePost-Signature realm="circlepost-v1"');
 
  // Unsigned first provision: refused before any custody is reserved.
@@ -64,7 +66,7 @@ try{
   assert.equal((await post("/v1/capabilities")).status,404,"no CirclePost route on the control listener");
  }finally{ctl.server.close();}
  console.log(JSON.stringify({kind:"S04_LOCAL_PROVIDER_ROUTING_SELFTEST",node:process.version,checks:seen.length,control:"clock+restart",
-  signedPaths:"NOT_RUN_HERE (see CirclePost-SDK scripts/circle-s04-interop.sh)",conformance:"NOT_RUN"}));
+  signedPaths:"NOT_RUN_HERE (see signed-selftest.mjs)",conformance:"NOT_RUN"}));
 }finally{
  server.close();provider.close();rmSync(dir,{recursive:true,force:true});
 }

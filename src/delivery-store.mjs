@@ -439,6 +439,8 @@ export class DeliveryStore {
    return result;
   }catch{this.revokeExecution();return unavailable();}
  }
+ /** A revoked store never serves again; its owner opens a fresh one. */
+ get revoked(){return this.#revoked;}
  revokeExecution(){this.#revoked=true;this.#grants=new WeakMap();this.#verified=new WeakSet();this.#audit=null;this.#checked=null;}
  #sampleClock(meta){
   if(this.#revoked)return null;
@@ -739,6 +741,18 @@ export class DeliveryStore {
   if(rows.length>STORAGE_BATCH_ROWS)return false;
   if(a.count!==facts.count||a.bytes!==BigInt(facts.bytes)||a.next!==facts.h+1n)throw Error("retained suffix mismatch");
   this.#audit=null;this.#checked=tag;return true;
+ }
+ // One bounded audit cut without a request, so that the owner can finish the
+ // restart audit before it admits a proof. Grants nothing: every admission
+ // still checks the audited marker itself.
+ reconcileStep(){
+  if(!this.#initialized||this.#revoked||!this.#scope)return unavailable();
+  return this.#cut(()=>{
+   const m=this.#readMeta();
+   if(!m)throw Error("missing Circle state");
+   if(this.#sampleClock(m)===null)return unavailable();
+   return {kind:this.#auditStep(m)?"reconciled":"reconciling"};
+  });
  }
  #advanceTime(now){this.#exec("UPDATE circle_meta SET last_retention_second=? WHERE singleton=1",now);}
  async admitVerifiedRequest(token){

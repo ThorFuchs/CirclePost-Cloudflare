@@ -20,6 +20,9 @@ export class DeliveryStore {
   /** Private qualified maintenance for a committed namespace record only. */
   retireCommittedCircle(): Promise<Record<string,unknown>>;
   revokeExecution(): void;
+  readonly revoked: boolean;
+  /** One bounded restart-audit cut; no authority. */
+  reconcileStep(): {kind:"reconciled"|"reconciling"} | {kind:"denied";status:number;code:string};
   verifyRequest(raw: RawIngress): Promise<VerificationResult>;
   admitVerifiedRequest(token: object): Promise<ProofAdmission>;
   execute(grant: object): Promise<Response>;

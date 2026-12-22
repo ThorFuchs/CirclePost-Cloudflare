@@ -6,7 +6,9 @@
 //   - NamespaceAdmission (src/namespace-admission.mjs): first provision,
 //     provider-assigned CircleIDs and the FormationID mapping;
 //   - DeliveryStore (src/delivery-store.mjs): proof verification and
-//     admission, activation/abort, head, append, fetch, leave, rotation.
+//     admission, activation/abort, head, append, fetch, leave, rotation;
+//   - dispatch and execution ownership (src/dispatch.mjs, src/executions.mjs),
+//     the same code the Durable Objects run.
 // Storage is Node's built-in SQLite through a Durable Object storage shim,
 // not workerd. The listener is plain HTTP on 127.0.0.1; it stands in for a
 // TLS edge whose verifier view is the configured external origin (AC-02 as
@@ -18,9 +20,8 @@ import {mkdtempSync,mkdirSync,readFileSync,existsSync,realpathSync} from "node:f
 import {pathToFileURL} from "node:url";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
-import {NamespaceAdmission,initializeFreshNamespace,generateCircleID} from "../src/namespace-admission.mjs";
-import {DeliveryStore} from "../src/delivery-store.mjs";
-import {classifyRawTarget} from "../src/http-auth.mjs";
+import {dispatch,problem,json,unavailable} from "../src/dispatch.mjs";
+import {CircleExecution,NamespaceExecution} from "../src/executions.mjs";
 import {validateServiceOffer} from "../src/service-offer.mjs";
 import {openStorage} from "./node-storage.mjs";
 import {loadAdmission,discovery,createIssuer,createTokenVerifier} from "./admission.mjs";
@@ -43,18 +44,6 @@ export function offerFrom(capabilities,origin){
  });
 }
 
-function problemResponse(status,code,retryAfter){
- const titles={401:"Authentication failed.",404:"Resource not found.",503:"Provider unavailable."};
- const headers={"Cache-Control":"no-store","Content-Type":"application/problem+json"};
- if(status===401)headers["WWW-Authenticate"]='CirclePost-Signature realm="circlepost-v1"';
- if((status===429||status===503)&&Number.isSafeInteger(retryAfter))headers["Retry-After"]=String(retryAfter);
- return new Response(JSON.stringify({type:"about:blank",title:titles[status]??"Request denied.",status,code}),{status,headers});
-}
-const deniedResponse=r=>problemResponse(r.status,r.code,r.retryAfter);
-function jsonResponse(status,body){
- return new Response(JSON.stringify(body),{status,headers:{"Cache-Control":"no-store","Content-Type":"application/json"}});
-}
-
 /**
  * Creates the harness. `origin` is the external CirclePost origin the clients pin;
  * `dir` holds one SQLite file per Circle plus the namespace file. `restart()`
@@ -71,89 +60,40 @@ export function createProvider({origin,dir,capabilities,clock=()=>Math.floor(Dat
  mkdirSync(dir,{recursive:true});
  const sample=()=>({now:clock(),trustworthy:true,executionQualified:true});
  const nsFile=join(dir,"namespace.sqlite");
- let circles,nsStorage,fresh,namespace,ready,admissionStorage,issue;
+ let circles,nsStorage,ready,namespace,admissionStorage,issue;
+ const circle=({circleID,formationID})=>{
+  if(!circles.has(circleID)){
+   const storage=openStorage(join(dir,"circle-"+circleID+".sqlite"));
+   circles.set(circleID,{storage,execution:new CircleExecution(storage,sample,{circleID,formationID,offer})});
+  }
+  return circles.get(circleID).execution;
+ };
  const boot=()=>{
   circles=new Map();
   if(admission){admissionStorage=openStorage(join(dir,"admission.sqlite"));issue=createIssuer(admission,admissionStorage,authority);}
-  fresh=!existsSync(nsFile);
+  const fresh=!existsSync(nsFile);
   nsStorage=openStorage(nsFile);
-  namespace=null;ready=null;
+  namespace=new NamespaceExecution(nsStorage,sample,offer,{
+   deliver:(target,envelope)=>circle(target).commitReserved(envelope),
+   retire:target=>circle(target).retire(),
+   admission:admission&&{verifyToken,newCirclesPerHour:admission.newCirclesPerHour}
+  });
+  ready=fresh?namespace.genesis():Promise.resolve();
+  ready.catch(()=>{});
  };
  boot();
- const circleStorage=id=>{
-  if(!circles.has(id))circles.set(id,{storage:openStorage(join(dir,"circle-"+id+".sqlite")),store:null});
-  return circles.get(id);
- };
- // One store per Circle execution. After a revocation (any unqualified
- // fault) the next request gets a fresh execution, like an object restart.
- // Stores are keyed by the provider-assigned CircleID;
- // the namespace maps FormationID -> CircleID for the formation routes.
- const circleStore=(id,formationID)=>{
-  const c=circleStorage(id);
-  if(!c.store)c.store=new DeliveryStore(c.storage,sample,{circleID:id,formationID,offer});
-  return c;
- };
- const deliver=async({circleID,formationID},envelope)=>{
-  const c=circleStore(circleID,formationID);
-  const result=await c.store.commitReservedFirstProvision(envelope);
-  // The committed execution continues serving existing requests.
-  if(result?.kind!=="committed-first-provision")c.store=null;
-  return result;
- };
- const retire=async({circleID,formationID})=>circleStore(circleID,formationID).store.retireCommittedCircle();
- async function openNamespace(){
-  if(fresh&&!ready)ready=initializeFreshNamespace(nsStorage,offer,sample,{admission:admission!==null});
-  await ready;
-  if(!namespace){
-   namespace=new NamespaceAdmission(nsStorage,offer,sample,deliver,retire,generateCircleID,
-    {admission:admission&&{verifyToken,newCirclesPerHour:admission.newCirclesPerHour}});
-   const opened=namespace.openExisting();
-   if(opened.kind!=="namespace-open"){namespace=null;return null;}
-  }
-  return namespace;
- }
-
- async function existing(id,formationID,raw){
-  const c=circleStore(id,formationID);
-  try{await c.store.openExisting();}catch{c.store=null;return problemResponse(503,"circlepost.delivery_service_unavailable");}
-  const response=await c.store.handleExistingRequest(raw);
-  if(response.status===503)c.store=null;
-  return response;
- }
 
  /** Handles one RawIngress (src/http-auth.d.mts) and returns a Response. */
  async function handle(raw){
   if(admission&&raw.method==="POST"&&raw.rawTarget==="/v1/admission/tokens"){
    const body=raw.body?new Uint8Array(await new Response(raw.body).arrayBuffer()):null;
    let result;
-   try{result=issue(raw,body,clock());}catch{return problemResponse(503,"circlepost.delivery_service_unavailable");}
-   return result.kind==="issued"?jsonResponse(200,result.body):deniedResponse(result);
+   try{result=issue(raw,body,clock());}catch{return unavailable();}
+   return result.kind==="issued"?json(200,result.body):problem(result);
   }
-  const classified=classifyRawTarget(raw.method,raw.rawTarget);
-  if(classified.kind!=="route")return deniedResponse(classified);
-  const route=classified.route;
-  if(route.kind==="discovery")return jsonResponse(200,discovered);
-  if(route.kind==="push-register"||route.kind==="push-unregister")return problemResponse(404,"circlepost.resource_not_found");
-  const ns=await openNamespace();
-  if(!ns)return problemResponse(503,"circlepost.delivery_service_unavailable");
-  const formationRoute=route.formationID!==undefined;
-  const found=formationRoute?ns.lookupFormation(route.formationID):ns.lookupCircle(route.circleID);
-  if(found.kind!==(formationRoute?"namespace-formation":"namespace-circle")){namespace=null;return deniedResponse(found);}
-  if(found.phase==="committed")return existing(found.circleID,found.formationID,raw);
-  if(found.phase==="absent"&&route.kind==="provision"){
-   const result=await ns.provision(raw);
-   if(result.kind==="provisioned"){
-    const {kind,status,...body}=result;
-    return jsonResponse(201,{circleID:body.circleID,state:body.state,rosterCommitment:body.rosterCommitment,
-     rosterSize:body.rosterSize,confirmationsReceived:body.confirmationsReceived,formationID:body.formationID,
-     expiresAt:body.expiresAt,formationOutcome:body.formationOutcome});
-   }
-   if(result.status===503)namespace=null;
-   return deniedResponse(result);
-  }
-  // No key can be resolved for a formation or Circle without a current record.
-  if(found.phase==="absent")return problemResponse(401,"circlepost.authentication_failed");
-  return problemResponse(503,"circlepost.delivery_service_unavailable");
+  return dispatch(raw,{origin,discovery:discovered,
+   namespace:{resolve:async route=>{await ready;return namespace.resolve(route);},provision:envelope=>namespace.provision(envelope)},
+   circle:(target,envelope)=>circle(target).handle(envelope)});
  }
 
  function close(){
@@ -195,9 +135,9 @@ export function listen(provider,{port=0,host="127.0.0.1",log=()=>{}}={}){
   let response;
   try{
    const raw=await rawFromNode(req,provider,listenAuthorities);
-   response=raw?await provider.handle(raw):problemResponse(413,"circlepost.payload_too_large");
+   response=raw?await provider.handle(raw):problem({status:413,code:"circlepost.payload_too_large"});
   }catch{
-   response=problemResponse(503,"circlepost.delivery_service_unavailable");
+   response=unavailable();
   }
   const body=Buffer.from(await response.arrayBuffer());
   // Wire-level observation only: method, target, status and problem code.
@@ -232,8 +172,8 @@ export function listenControl({restart,advance,now},{port=0,host="127.0.0.1",log
    if(req.method==="POST"&&req.url==="/clock"){
     const n=JSON.parse(Buffer.concat(chunks).toString("utf8")||"{}").advanceSeconds;
     if(!Number.isSafeInteger(n)||n<0)throw Error("advanceSeconds must be a non-negative integer");
-    body={offset:advance(n),now:now()};
-   }else if(req.method==="POST"&&req.url==="/restart"){restart();body={restarted:true,now:now()};}
+    body={offset:await advance(n),now:now()};
+   }else if(req.method==="POST"&&req.url==="/restart"){await restart();body={restarted:true,now:now()};}
    else if(req.method==="GET"&&req.url==="/clock")body={now:now()};
    else{status=404;body={error:"unknown control route"};}
   }catch(e){status=400;body={error:String(e.message)};}
@@ -247,6 +187,8 @@ export function listenControl({restart,advance,now},{port=0,host="127.0.0.1",log
 // Command line: node server.mjs [--origin https://...] [--port N] [--dir path]
 //   [--control-port N] (enables the loopback test control listener)
 //   [--admission config.json] (enables CP-CA-001 client admission)
+// CIRCLEPOST_LOCAL_RUNTIME=workerd serves the same surface from Cloudflare's
+// runtime instead (workerd/launch.mjs); not with --admission.
 // Real path: on macOS the temporary directory is reached through the
 // /var -> /private/var link, and import.meta.url names the resolved file.
 if(process.argv[1]&&import.meta.url===pathToFileURL(realpathSync(process.argv[1])).href){
@@ -256,18 +198,29 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(realpathSync(process.argv[1]
  const capabilities=loadCapabilities(arg("capabilities")??new URL("../vendor/circlepost-spec/capabilities-core.json",import.meta.url));
  let offset=0;
  const now=()=>Math.floor(Date.now()/1000)+offset;
- const admission=arg("admission")?loadAdmission(arg("admission")):null;
- const provider=createProvider({origin,dir,capabilities,clock:now,admission});
- const {port}=await listen(provider,{port:Number(arg("port")??0),log:entry=>console.log(JSON.stringify({kind:"request",...entry}))});
+ const port=Number(arg("port")??0),log=entry=>console.log(JSON.stringify({kind:"request",...entry}));
+ const runtime=process.env.CIRCLEPOST_LOCAL_RUNTIME??"node";
+ let provider,listening;
+ if(runtime==="workerd"){
+  if(arg("admission"))throw Error("client admission runs on the Node harness only");
+  const {startWorkerd}=await import("./workerd/launch.mjs");
+  provider=await startWorkerd({origin,dir,offer:offerFrom(capabilities,origin),capabilities,port,offset:()=>offset,log});
+  listening=provider.port;
+ }else if(runtime==="node"){
+  provider=createProvider({origin,dir,capabilities,clock:now,admission:arg("admission")?loadAdmission(arg("admission")):null});
+  listening=(await listen(provider,{port,log})).port;
+ }else throw Error("CIRCLEPOST_LOCAL_RUNTIME must be node or workerd");
  let control;
  if(arg("control-port")!==undefined){
-  const c=await listenControl({restart:provider.restart,advance:n=>(offset+=n),now},
+  const c=await listenControl({restart:provider.restart,now,
+   // workerd reads its clock offset at start.
+   advance:async n=>{offset+=n;if(runtime==="workerd")await provider.restart();return offset;}},
    {port:Number(arg("control-port")),log:entry=>console.log(JSON.stringify({kind:"control",...entry}))});
   control="http://127.0.0.1:"+c.port;
  }
  // One machine-readable line for the client harness, then serve.
- console.log(JSON.stringify({kind:"circlepost-s04-local-provider",origin,listen:"http://127.0.0.1:"+port,
+ console.log(JSON.stringify({kind:"circlepost-s04-local-provider",origin,runtime,listen:"http://127.0.0.1:"+listening,
   ...(control?{control}:{}),dir,conformance:"NOT_RUN",deployment:"NONE"}));
- const stop=()=>{provider.close();process.exit(0);};
+ const stop=async()=>{await provider.close();process.exit(0);};
  process.on("SIGINT",stop);process.on("SIGTERM",stop);
 }
