@@ -1,0 +1,20 @@
+# Trial of the Delivery Service on Cloudflare's network. NOT the deployable
+# Worker (../wrangler.toml), not for real Circle data. See README.md.
+# ORIGIN, NOT_AFTER, OPERATOR_KEY_SHA256 and the Worker's name are given on the
+# command line. See README.md.
+main = "worker.mjs"
+compatibility_date = "2026-11-30"
+workers_dev = true
+preview_urls = false
+
+[[durable_objects.bindings]]
+name = "NAMESPACE"
+class_name = "NamespaceObject"
+
+[[durable_objects.bindings]]
+name = "CIRCLES"
+class_name = "CircleObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NamespaceObject", "CircleObject"]
