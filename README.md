@@ -1,13 +1,40 @@
 # CirclePost-Cloudflare
 
+[![CI](https://github.com/ThorFuchs/CirclePost-Cloudflare/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/ThorFuchs/CirclePost-Cloudflare/actions/workflows/test.yml)
+[![Protocol edition 0.1.0-draft.23](https://img.shields.io/badge/protocol-0.1.0--draft.23-125779.svg)](https://github.com/ThorFuchs/CirclePost-Spec)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+
 **A CirclePost Delivery Service on Cloudflare Workers and SQLite-backed Durable Objects. A deployment example, not part of the specification.**
+
+## What CirclePost is
+
+CirclePost lets a small group of two to eight people exchange messages privately. Such a group is called a Circle. There are no accounts, phone numbers or directories: members meet by scanning a QR code or typing a short code. Messages are end-to-end encrypted with MLS ([RFC 9420](https://www.rfc-editor.org/rfc/rfc9420)). The server in between, the Delivery Service, stores the encrypted messages for a limited time and keeps them in order. It cannot read them.
+
+## How the repositories fit together
+
+```text
+app + CirclePost-SDK  --- HTTPS /v1 --->  Delivery Service
+encrypts and signs                        stores and orders encrypted messages
+                                          (CirclePost-Server or CirclePost-Cloudflare)
+
+CirclePost-Spec defines what both sides must do.
+```
+
+| Repository | Role |
+|---|---|
+| [CirclePost-Spec](https://github.com/ThorFuchs/CirclePost-Spec) | The protocol: normative text, OpenAPI, test vectors and conformance catalogue |
+| [CirclePost-SDK](https://github.com/ThorFuchs/CirclePost-SDK) | The client side: a Rust core with Swift and Kotlin SDKs, and a demo chat |
+| [CirclePost-Server](https://github.com/ThorFuchs/CirclePost-Server) | A self-hosted Delivery Service in Swift, and the Circle Monitor app for macOS |
+| **CirclePost-Cloudflare** (this repository) | A Delivery Service on Cloudflare Workers and Durable Objects, as a deployment example |
+
+The specification decides. A change to the protocol starts there as a numbered [erratum](https://github.com/ThorFuchs/CirclePost-Spec/blob/main/spec/errata/README.md), and the implementations follow.
+
+## Status
 
 | Item | Value |
 |---|---|
 | Targets | [CirclePost-Spec](https://github.com/ThorFuchs/CirclePost-Spec) edition 0.1.0-draft.23 |
 | State | The deployable Worker (`src/index.ts`) is a fail-closed scaffold and answers every assigned `/v1` route with 501. The Delivery Service itself runs locally, on Node and in workerd with Durable Objects. Not conformant, not deployed |
-| Other implementations | [CirclePost-Server](https://github.com/ThorFuchs/CirclePost-Server) (self-hosted) |
-| Clients | [CirclePost-SDK](https://github.com/ThorFuchs/CirclePost-SDK) |
 
 ## Contents
 
