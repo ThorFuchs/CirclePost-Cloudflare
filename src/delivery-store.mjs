@@ -28,6 +28,7 @@ const ROTATION_SECONDS=3600, MAX_LIFETIME_KEYS=64;
 const isID=v=>typeof v==="string"&&v.length===22&&ID.test(v);
 const formationOperation=kind=>kind==="activate"||kind==="abort"||kind==="provision";
 const controlOperation=kind=>kind==="leave"||kind==="rotation-register"||kind==="rotation-confirm"||formationOperation(kind);
+const pushOperation=kind=>kind==="push-register"||kind==="push-unregister";
 const FORMATION_SECONDS=86400, FORMATION_TERMINAL_GRACE=300;
 const isCommitment=v=>typeof v==="string"&&v.length===43&&/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(v);
 // Engineering work bound, NOT a new advertised offer or qualified capacity.
@@ -106,6 +107,8 @@ function decodeFormationConfirmation(bytes){
 function cloneOperation(input){
  if(!input||typeof input!=="object")throw Error("invalid operation");
  if(input.kind==="head"||input.kind==="leave")return Object.freeze({kind:input.kind});
+ // Push is not offered: neither the subscription nor the body is interpreted.
+ if(pushOperation(input.kind))return Object.freeze({kind:input.kind});
  if(input.kind==="provision"){
   if(!(input.payload instanceof Uint8Array)||!input.payload.length||input.payload.length>16384)throw Error("invalid provision binding");
   const body=new Uint8Array(input.payload);
@@ -770,7 +773,7 @@ export class DeliveryStore {
   // Formation operations are addressed only by FormationID; every other
   // operation only by the Provider-assigned CircleID.
   if(!this.#routeScope(scope)||Object.hasOwn(scope,"formationID")!==formationOperation(request.route.kind))return unauthorized();
-  if(!["head","fetch","append","leave","rotation-register","rotation-confirm","activate","abort","provision"].includes(request.route.kind))return unavailable();
+  if(!["head","fetch","append","leave","rotation-register","rotation-confirm","activate","abort","provision","push-register","push-unregister"].includes(request.route.kind))return unavailable();
   let op;try{op=cloneOperation({...request.route,messageID:request.messageID,payload:request.body});}catch{return denied(400,"circlepost.invalid_request");}
   const proof=Object.freeze({...scope,nonce:request.nonce,createdAt:request.createdAt,expiresAt:request.expiresAt,publicKey:new Uint8Array(request.publicKey)});
   let formationSnapshot;
@@ -881,6 +884,7 @@ export class DeliveryStore {
     case "activate":result=this.#formationCommand(grant,"activate");break;
     case "abort":result=this.#formationCommand(grant,"abort");break;
     case "provision":result=this.#formationCommand(grant,"provision");break;
+    case "push-register":case "push-unregister":result=this.#unsupportedPush(grant,r.operation.kind);break;
     default:throw Error("invalid admitted operation");
    }
    if(this.#revoked||this.#sampleClock(null)===null)return responseFor(unavailable());
@@ -1057,6 +1061,13 @@ export class DeliveryStore {
    if(m.circleState==="closed")body.closedAt=m.closedAt;
    return {kind:"head",status:200,...body};
   });
+ }
+ // CP-0001 §7.8: every applicable denial, including the operation recheck,
+ // comes before the statement that Push is not offered.
+ #unsupportedPush(grant,kind){
+  if(this.#revoked)return unavailable();
+  const r=this.#takeGrant(grant,kind);if(!r)return unauthorized();
+  return this.#cut(()=>this.#currentOperation(r).denial??denied(501,"circlepost.feature_unavailable"));
  }
  #fetch(grant){
   if(this.#revoked)return unavailable();

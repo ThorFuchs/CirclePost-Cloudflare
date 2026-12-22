@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {request as httpRequest} from "node:http";
 import {connect} from "node:net";
-import {mkdtempSync,rmSync} from "node:fs";
+import {mkdtempSync,readFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createInterface} from "node:readline";
@@ -137,6 +137,38 @@ try{
  assert.equal(new Set(others.map(o=>o.circleID)).size,3);
  await activate(others[0]);
  refused(await call(alice,"GET",others[0].circle+"/head"),401,"authentication_failed");
+
+ // Push is not offered (CP-0001 §7.8): 501, but only after every other denial.
+ const p=others[1],[dora,emil]=p.members,registration=Buffer.from('{"platform":"apns","token":"00ff","mode":"generic-alert"}');
+ const pushTarget=circle=>circle+"/push-subscriptions/"+newID();
+ const register=(m,circle,options)=>call(m,"PUT",pushTarget(circle),{body:registration,...options});
+ const unregister=(m,circle)=>call(m,"DELETE",pushTarget(circle));
+ refused(await register(emil,p.circle),403,"authorization_key_inactive"); // still pending
+ await activate(p);
+ for(const circle of [p.circle,"/v1/circles/"+newID()]){
+  refused(await send("DELETE",pushTarget(circle)),401,"authentication_required");
+  refused(await register(newMember(),circle),401,"authentication_failed");
+ }
+ refused(await register({...dora,privateKey:emil.privateKey},p.circle),401,"authentication_failed");
+ refused(await register(dora,p.circle,{created:now()-400}),401,"signature_expired");
+ refused(await register(dora,p.circle,{messageID:newMessageID(now())}),415,"unsupported_media_type");
+ const once=pushTarget(p.circle),onceHeaders=signedHeaders(origin,dora,{method:"PUT",target:once,body:registration,created:now()});
+ refused(await send("PUT",once,onceHeaders,registration),501,"feature_unavailable");
+ refused(await send("PUT",once,onceHeaders,registration),401,"nonce_replayed");
+ refused(await unregister(emil,p.circle),501,"feature_unavailable");
+ // It uses the member's data budget (CP-RL-001 §3), not the control budget.
+ const budget=JSON.parse(readFileSync(new URL("../vendor/circlepost-spec/capabilities-core.json",import.meta.url))).limits.dataRequestsPerMemberPerMinute;
+ await advance(60-now()%60);
+ for(let i=0;i<budget;i++)refused(await unregister(dora,p.circle),501,"feature_unavailable");
+ refused(await unregister(dora,p.circle),429,"rate_limited");
+ refused(await call(dora,"GET",p.circle+"/head"),429,"rate_limited");
+ assert.equal((await call(emil,"GET",p.circle+"/head")).status,200);
+ // Closure comes first for the remaining reader; the departed member learns nothing.
+ assert.equal((await call(dora,"POST",p.circle+"/leave")).body.state,"closed");
+ refused(await register(emil,p.circle),410,"circle_closed");
+ refused(await unregister(emil,p.circle),410,"circle_closed");
+ await advance(60);
+ refused(await unregister(dora,p.circle),404,"resource_not_found");
 
  // Leave closes the Circle, also after a restart.
  assert.equal((await call(bob,"POST",c.circle+"/leave")).body.state,"closed");
