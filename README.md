@@ -18,6 +18,7 @@
 | `schema.sql`, `schema-store.sql` | SQLite schemas; `src/schema-text.mjs` is generated from `schema-store.sql` |
 | `local-provider/` | Local Delivery Service harness: the components in `src/` over real HTTP/1.1 on 127.0.0.1, on Node or in workerd, for SDK interop runs |
 | `backup-lab/` | Persistent SQLite backup lab (design witness) |
+| `trial/` | Worker entry, configuration and check for a short trial on Cloudflare's network with synthetic data |
 | `tests/` | Scaffold and storage tests |
 | `vendor/circlepost-spec/` | Pinned test vectors from CirclePost-Spec |
 | `docs/` | Cloudflare-specific deployment notes, such as Cloudflare Access in front of the Worker |
