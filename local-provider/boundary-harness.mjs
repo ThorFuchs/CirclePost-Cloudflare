@@ -1,4 +1,4 @@
-// Shared set-up of boundaries-selftest.mjs: runs the store in the runtime of
+// Shared set-up of boundaries-selftest.mjs and request-cases-selftest.mjs: runs the store in the runtime of
 // CIRCLEPOST_LOCAL_RUNTIME (node by default) through boundary-host.mjs, and
 // signs with the independent signer of signed-client.mjs. TEST ENTRY ONLY.
 import assert from "node:assert/strict";
