@@ -25,3 +25,34 @@ jobs:
         run: npm run local:selftest
       - name: The same self-test in workerd with Durable Objects (loopback, no deployment)
         run: npm run workerd:selftest
+
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+      - name: Run the commands of the page, build and check the site
+        run: |
+          python3 docs/frame/frame.py
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --require-hashes --only-binary=:all: -r docs/frame/requirements.txt
+          python3 docs/frame/run-guides.py --out "$RUNNER_TEMP/runs.json" docs/overview.md
+          "$RUNNER_TEMP/venv/bin/python" docs/frame/guides.py docs/site.json --out "$RUNNER_TEMP/site" --runs "$RUNNER_TEMP/runs.json"
+          python3 docs/frame/check.py "$RUNNER_TEMP/site" /CirclePost-Cloudflare/
+      - name: Try it in Chrome
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/browser" playwright-core@1.63.0
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" BROWSER_CHANNEL=chrome node docs/frame/browser-check.cjs "$RUNNER_TEMP/site" /CirclePost-Cloudflare/ "$RUNNER_TEMP/screenshots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: site-preview
+          path: |
+            ${{ runner.temp }}/site
+            ${{ runner.temp }}/screenshots
+          retention-days: 30
