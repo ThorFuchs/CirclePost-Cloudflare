@@ -1,0 +1,9 @@
+{
+  "part": "cloudflare",
+  "base": "/CirclePost-Cloudflare/",
+  "edition": "0.1.0-draft.23",
+  "notice": "Nothing is deployed, and the deployable Worker answers 501.",
+  "title": "CirclePost on Cloudflare Workers",
+  "single": "docs/overview.md",
+  "openShort": ["Nothing deployed", "src/index.ts answers 501", "Conformance NOT_RUN"]
+}

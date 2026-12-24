@@ -60,6 +60,19 @@ The specification decides. A change to the protocol starts there as a numbered [
 
 The specification also keeps executable reference models of the policies and the SQLite schema in its `conformance/` directory; those are the normative design witnesses. The copies here are this implementation.
 
+## Documentation
+
+[How it is built and how to run it on your computer](docs/overview.md) is the one page to read first. CI runs its commands, compares the output and builds the page as a site, which is not published yet. To look at it:
+
+```bash
+python3 -m venv /tmp/docs-venv
+/tmp/docs-venv/bin/pip install --require-hashes --only-binary=:all: -r docs/frame/requirements.txt
+/tmp/docs-venv/bin/python docs/frame/guides.py docs/site.json --out /tmp/docs/CirclePost-Cloudflare
+python3 -m http.server 8000 --directory /tmp/docs
+```
+
+Then open `http://localhost:8000/CirclePost-Cloudflare/`. `docs/frame/` is a copy of the frame that all CirclePost sites share; `docs/frame/SOURCE` names the commit of the repository `CirclePost` it came from. Do not edit the copy.
+
 ## Test
 
 Node 22.16 or later.
