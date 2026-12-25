@@ -244,8 +244,10 @@ export class DeliveryStore {
   }
   return unavailable();
  }
- #catalog(){return JSON.stringify(this.#rows("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type,name"));}
- #tables(){return this.#rows("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map(r=>r.name);}
+ // "_cf_" names belong to the Workers runtime, which keeps the alarm in such a
+ // table. It refuses them in statements of ours, so they carry none of our data.
+ #catalog(){return JSON.stringify(this.#rows("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT GLOB '_cf_*' ORDER BY type,name"));}
+ #tables(){return this.#rows("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB '_cf_*' ORDER BY name").map(r=>r.name);}
  async #schemaHash(){return hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(schemaSQL))));}
  #installEmptySchema(hash){
   if(this.#tables().length!==0)throw Error("reserved bootstrap is not empty");
@@ -771,6 +773,29 @@ export class DeliveryStore {
    if(!m)throw Error("missing Circle state");
    if(this.#sampleClock(m)===null)return unavailable();
    return {kind:this.#auditStep(m)?"reconciled":"reconciling"};
+  });
+ }
+ // Scheduled cleanup without a request (CP-RT-001 §4): finishes the restart
+ // audit and removes expired messages and nonces. `next` is the next second at
+ // which something becomes due, `retire` says that the Circle may be over for
+ // good, which only the namespace can finish. Grants nothing.
+ cleanup(){
+  if(!this.#initialized||this.#revoked||!this.#scope)return unavailable();
+  return this.#drainedCut(()=>{
+   const m=this.#readMeta();
+   if(!m)throw Error("missing Circle state");
+   const now=this.#sampleClock(m);
+   if(now===null)return unavailable();
+   this.#advanceTime(now);
+   if(!this.#auditStep(m)||!this.#refreshRetention(m,now))return BACKLOG;
+   this.#exec(STORAGE_QUERIES.pruneNonce,now,STORAGE_BATCH_ROWS);
+   if(this.#rows(STORAGE_QUERIES.expiredNonce,now).length)return BACKLOG;
+   const oldest=this.#rows("SELECT stored_at AS storedAt FROM messages ORDER BY stored_at LIMIT 1")[0];
+   // A pending or never activated Circle ends with its formation window.
+   const end=m.circleState==="active"?null:m.formationOutcome==="activated"
+    ?retentionDeadline(m.closedAt,this.#scope.offer):m.formationExpiresAt+FORMATION_TERMINAL_GRACE+1;
+   const due=[oldest&&oldest.storedAt+m.retentionSeconds,end].filter(t=>typeof t==="number");
+   return {kind:"cleaned",now,next:due.length?Math.min(...due):null,retire:end!==null&&now>=end};
   });
  }
  #advanceTime(now){this.#exec("UPDATE circle_meta SET last_retention_second=? WHERE singleton=1",now);}

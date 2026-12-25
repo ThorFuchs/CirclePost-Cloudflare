@@ -1,6 +1,6 @@
 # Security
 
-CirclePost-Cloudflare is a local development preview. Nothing is deployed. Nobody has reviewed the security of CirclePost independently, and no conformance case has been run. Do not use it for conversations that have to stay private.
+CirclePost-Cloudflare is a preview for developers. This project deploys nothing; whoever deploys it runs their own service. Nobody has reviewed the security of CirclePost independently, and no conformance case has been run. Do not use it for conversations that have to stay private.
 
 ## Report a vulnerability
 

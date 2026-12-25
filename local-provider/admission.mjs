@@ -4,19 +4,9 @@
 import {createHash,createPrivateKey,createPublicKey,privateDecrypt,verify,constants} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {dirname,isAbsolute,join} from "node:path";
-import {exact,fromB64url} from "../src/client-admission.mjs";
+import {exact,fromB64url,pssSPKI} from "../src/client-admission.mjs";
 
-// RFC 9578 §6.5 AlgorithmIdentifier: id-RSASSA-PSS, SHA-384, MGF1-SHA-384, salt 48.
-const PSS_ALGORITHM=Buffer.from("303d06092a864886f70d01010a3030a00d300b0609608648016503040202a11a301806092a864886f70d010108300b0609608648016503040202a203020130","hex");
 const positive=n=>Number.isSafeInteger(n)&&n>0;
-
-/** RFC 9578 §6.5 SubjectPublicKeyInfo of a 2048-bit RSA key. */
-export function pssSPKI(publicKey){
- const pkcs1=publicKey.export({type:"pkcs1",format:"der"});
- if(pkcs1.length!==270)throw Error("issuer keys must be RSA 2048 with e=65537");
- const content=Buffer.concat([PSS_ALGORITHM,Buffer.from([0x03,0x82,0x01,0x0f,0x00]),pkcs1]);
- return Buffer.concat([Buffer.from([0x30,0x82,content.length>>8,content.length&0xff]),content]);
-}
 
 /** Reads the configuration into plain JSON data. It contains private keys. */
 export function loadAdmission(file){
@@ -32,7 +22,7 @@ export function loadAdmission(file){
  const keys=config.issuerKeys.map(k=>{
   if(!exact(k,["privateKey","notAfter"])||typeof k.privateKey!=="string"||!Number.isSafeInteger(k.notAfter))fail("issuer key needs privateKey and notAfter");
   const privateKey=createPrivateKey(readFileSync(isAbsolute(k.privateKey)?k.privateKey:join(base,k.privateKey)));
-  const publicKey=createPublicKey(privateKey),advertised=pssSPKI(publicKey);
+  const publicKey=createPublicKey(privateKey),advertised=Buffer.from(pssSPKI(publicKey.export({type:"pkcs1",format:"der"})));
   return {tokenKeyID:createHash("sha256").update(advertised).digest("base64url"),publicKey:advertised.toString("base64url"),
    modulus:publicKey.export({format:"jwk"}).n,notAfter:k.notAfter,
    pkcs8:privateKey.export({type:"pkcs8",format:"der"}).toString("base64"),

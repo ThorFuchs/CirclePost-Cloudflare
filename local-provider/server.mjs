@@ -22,7 +22,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {dispatch,problem,unavailable} from "../src/dispatch.mjs";
 import {CircleExecution,NamespaceExecution} from "../src/executions.mjs";
-import {validateServiceOffer} from "../src/service-offer.mjs";
+import {offerFromCapabilities} from "../src/service-offer.mjs";
 import {openStorage} from "./node-storage.mjs";
 import {advertise,createIssuer,createTokenVerifier} from "../src/client-admission.mjs";
 import {loadAdmission,nodeRSA} from "./admission.mjs";
@@ -35,16 +35,6 @@ export function loadCapabilities(file){
  if(capabilities.protocol!=="CirclePost"||capabilities.push?.supported!==false)throw Error("unexpected capabilities fixture");
  return capabilities;
 }
-export function offerFrom(capabilities,origin){
- const l=capabilities.limits;
- return validateServiceOffer({
-  origin,retentionSeconds:l.minimumRetentionSeconds,maxRetainedMessages:l.maxRetainedMessages,
-  maxRetainedPayloadBytes:l.maxRetainedPayloadBytes,dataRequestsPerMemberPerMinute:l.dataRequestsPerMemberPerMinute,
-  controlRequestsPerMemberPerMinute:l.controlRequestsPerMemberPerMinute,newAppendsPerMemberPerDay:l.newAppendsPerMemberPerDay,
-  ...capabilities.namespaceCapacity
- });
-}
-
 /**
  * Creates the harness. `origin` is the external CirclePost origin the clients pin;
  * `dir` holds one SQLite file per Circle plus the namespace file. `restart()`
@@ -53,7 +43,7 @@ export function offerFrom(capabilities,origin){
  * loadAdmission) enables CP-CA-001 client admission on provision.
  */
 export function createProvider({origin,dir,capabilities,clock=()=>Math.floor(Date.now()/1000),admission=null}){
- const offer=offerFrom(capabilities,origin);
+ const offer=offerFromCapabilities(capabilities,origin);
  const authority=new URL(origin).host;
  const discovered=admission?advertise(capabilities,admission):capabilities,rsa=admission&&nodeRSA(admission.keys);
  const verifyToken=admission?createTokenVerifier(admission,authority,rsa):null;
@@ -198,7 +188,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(realpathSync(process.argv[1]
  let provider,listening;
  if(runtime==="workerd"){
   const {startWorkerd}=await import("./workerd/launch.mjs");
-  provider=await startWorkerd({origin,dir,offer:offerFrom(capabilities,origin),capabilities,admission,port,offset:()=>offset,log});
+  provider=await startWorkerd({origin,dir,offer:offerFromCapabilities(capabilities,origin),capabilities,admission,port,offset:()=>offset,log});
   listening=provider.port;
  }else if(runtime==="node"){
   provider=createProvider({origin,dir,capabilities,clock:now,admission});

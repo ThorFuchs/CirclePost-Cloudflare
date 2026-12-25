@@ -36,6 +36,12 @@ export class CircleExecution{
  }
  /** Private reservation delivery from the namespace. */
  commitReserved(envelope){return this.#current().commitReservedFirstProvision(envelope);}
+ /** Scheduled cleanup; see DeliveryStore.cleanup. */
+ async cleanup(){
+  const store=this.#current();
+  try{await store.openExisting();}catch{return denied;}
+  return store.cleanup();
+ }
  /** Private maintenance from the namespace. */
  retire(){return this.#current().retireCommittedCircle();}
 }

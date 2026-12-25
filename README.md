@@ -12,7 +12,11 @@
 [![Protocol edition 0.1.0-draft.23](https://img.shields.io/badge/protocol-0.1.0--draft.23-9E1B5B.svg)](https://github.com/ThorFuchs/CirclePost-Spec)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
-**A CirclePost Delivery Service on Cloudflare Workers and SQLite-backed Durable Objects. A deployment example, not part of the specification.**
+**A CirclePost Delivery Service on Cloudflare Workers and SQLite-backed Durable Objects. It is an implementation, not part of the specification.**
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/ThorFuchs/CirclePost-Cloudflare)
+
+A preview for developers, not for conversations that have to stay private. Read [how to deploy and set it up](docs/deploy.md) first: you need a key of your own, and the service opens only after one step on its `/setup` page.
 
 ## What CirclePost is
 
@@ -33,7 +37,7 @@ CirclePost-Spec defines what both sides must do.
 | [CirclePost-Spec](https://github.com/ThorFuchs/CirclePost-Spec) | The protocol: normative text, OpenAPI, test vectors and conformance catalogue |
 | [CirclePost-SDK](https://github.com/ThorFuchs/CirclePost-SDK) | The client side: a Rust core with Swift and Kotlin SDKs, and a demo chat |
 | [CirclePost-Server](https://github.com/ThorFuchs/CirclePost-Server) | A self-hosted Delivery Service in Swift, and the Circle Monitor app for macOS |
-| **CirclePost-Cloudflare** (this repository) | A Delivery Service on Cloudflare Workers and Durable Objects, as a deployment example |
+| **CirclePost-Cloudflare** (this repository) | A Delivery Service on Cloudflare Workers and Durable Objects |
 | [CirclePost](https://github.com/ThorFuchs/CirclePost) | The start page, and the [Playground](https://thorfuchs.github.io/CirclePost/playground/): a Mac app that runs the server and several people in one window |
 
 The specification decides. A change to the protocol starts there as a numbered [erratum](https://github.com/ThorFuchs/CirclePost-Spec/blob/main/spec/errata/README.md), and the implementations follow.
@@ -43,27 +47,28 @@ The specification decides. A change to the protocol starts there as a numbered [
 | Item | Value |
 |---|---|
 | Targets | [CirclePost-Spec](https://github.com/ThorFuchs/CirclePost-Spec) edition 0.1.0-draft.23 |
-| State | The deployable Worker (`src/index.ts`) is a fail-closed scaffold and answers every assigned `/v1` route with 501. The Delivery Service itself runs locally, on Node and in workerd with Durable Objects. Not conformant, not deployed |
+| State | The Worker (`src/worker.mjs`) is complete except for Push and has only run locally, in workerd over HTTPS. It answers 503 until it is set up. No conformance claim; this project deploys nothing |
 
 ## Contents
 
 | Path | What it is |
 |---|---|
-| `src/` | Worker, Durable Object shell and the Delivery Service components (HTTP authentication, delivery store, formation, admission, push protection, policies) |
-| `src/delivery-objects.mjs` | The Delivery Service as Worker plus Durable Objects: one namespace object per origin, one object per Circle. Used by the local workerd run only |
+| `src/` | Worker, setup page and the Delivery Service components (HTTP authentication, delivery store, formation, admission, push protection, policies) |
+| `src/delivery-objects.mjs` | The Delivery Service as Worker plus Durable Objects: one namespace object per origin, one object per Circle with an alarm for cleanup |
 | `schema.sql`, `schema-store.sql` | SQLite schemas; `src/schema-text.mjs` is generated from `schema-store.sql` |
 | `local-provider/` | Local Delivery Service harness: the components in `src/` over real HTTP/1.1 on 127.0.0.1, on Node or in workerd, for SDK interop runs |
 | `backup-lab/` | Persistent SQLite backup lab (design witness) |
-| `trial/` | Worker entry, configuration and check for a short trial on Cloudflare's network with synthetic data |
-| `tests/` | Scaffold and storage tests |
+| `wrangler.toml`, `.dev.vars.example` | What is deployed, and the secret it needs |
+| `trial/` | A check of a deployed service from outside, with synthetic data |
+| `tests/` | Storage tests |
 | `vendor/circlepost-spec/` | Pinned test vectors from CirclePost-Spec |
-| `docs/` | Cloudflare-specific deployment notes, such as Cloudflare Access in front of the Worker |
+| `docs/` | How it is built, how to deploy it, and Cloudflare Access in front of the Worker |
 
 The specification also keeps executable reference models of the policies and the SQLite schema in its `conformance/` directory; those are the normative design witnesses. The copies here are this implementation.
 
 ## Documentation
 
-[How it is built and how to run it on your computer](docs/overview.md) is the one page to read first. The [website](https://thorfuchs.github.io/CirclePost-Cloudflare/) shows it for the main branch. CI runs its commands, compares the output and builds the site. To build it yourself:
+[How it is built and how to run it on your computer](docs/overview.md) is the page to read first, then [how to deploy it](docs/deploy.md). The [website](https://thorfuchs.github.io/CirclePost-Cloudflare/) shows it for the main branch. CI runs its commands, compares the output and builds the site. To build it yourself:
 
 ```bash
 python3 -m venv /tmp/docs-venv
@@ -76,9 +81,11 @@ Then open `http://localhost:8000/CirclePost-Cloudflare/`. `docs/frame/` is a cop
 
 ## Test
 
-Node 22.16 or later.
+Node 22.16 or later, npm and OpenSSL.
 
+    npm ci
     npm test
+    npm run deploy:check
     npm run local:selftest
     npm run workerd:selftest
 
@@ -91,7 +98,7 @@ With `CIRCLEPOST_LOCAL_RUNTIME=workerd` set for both commands, the same surface 
 
 ## Boundaries
 
-No routes, zones, secrets or production environment are configured. Do not deploy this scaffold or use it for real Circle data. No conformance or qualification is claimed. Platform qualification (durability, restore controls, clock) is the operator's obligation under CP-BR-001.
+The repository holds no account, route, zone or secret, and its CI deploys nothing. Do not use the service for real private conversations yet. No conformance or qualification is claimed. Platform qualification (durability, restore controls, clock) is the operator's obligation under CP-BR-001.
 
 ## History
 

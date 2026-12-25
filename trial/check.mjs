@@ -113,7 +113,7 @@ if(state&&existsSync(state)){
   const d=await open(2);assert.equal((await call(d.members[0],"POST",d.circle+"/leave")).body.state,"closed");
   refused(await append(d,d.members[1],0,Buffer.from("late")),410,"circle_closed");
  });
- await check("genesis is not public",async()=>{assert.equal((await send("POST","/trial/genesis")).status,404);});
+ await check("setup needs the operator key",async()=>{assert.equal((await send("POST","/setup",[["Content-Type","application/x-www-form-urlencoded"]],Buffer.from("action=setup"))).status,403);});
  if(state){
   const d=await open(2),messages=[];
   for(let i=0;i<5;i++){const p=Buffer.from("kept "+i);assert.equal((await append(d,d.members[i%2],i,p)).status,201);messages.push([String(i+1),p.toString("base64url")]);}
