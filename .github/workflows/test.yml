@@ -16,15 +16,32 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.16.0'
-      - name: Install the single runtime dependency
-        run: npm install --no-save --no-audit --no-fund --ignore-scripts @noble/curves@2.4.0
-      - name: Scaffold, storage, backup lab, schema text and vendored vectors
+          node-version-file: .node-version
+      - name: Install the pinned dependencies
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Storage, backup lab, schema text and vendored vectors
         run: npm test
+      - name: Types, and what a deployment would upload (dry run, no account)
+        run: npm run check && npm run deploy:check
+        env:
+          WRANGLER_SEND_METRICS: 'false'
       - name: Local Delivery Service harness self-test (loopback, no deployment)
         run: npm run local:selftest
       - name: The same self-test in workerd with Durable Objects (loopback, no deployment)
         run: npm run workerd:selftest
+      - name: The probes and case adapters of CirclePost-Spec against workerd (HTTPS, loopback only, no deployment)
+        run: |
+          spec="$RUNNER_TEMP/circlepost-spec"
+          git init -q "$spec"
+          git -C "$spec" fetch -q --depth 1 https://github.com/ThorFuchs/CirclePost-Spec "$(cat scripts/conformance-spec.commit)"
+          git -C "$spec" checkout -q FETCH_HEAD
+          scripts/conformance-probes.sh "$spec" "$RUNNER_TEMP/conformance"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: conformance-observations
+          path: ${{ runner.temp }}/conformance/
+          retention-days: 30
 
   site:
     runs-on: ubuntu-24.04
@@ -35,7 +52,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.16.0'
+          node-version-file: .node-version
       - name: Run the commands of the page, build and check the site
         run: |
           python3 docs/frame/frame.py

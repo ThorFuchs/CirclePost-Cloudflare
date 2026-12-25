@@ -1,0 +1,3 @@
+# Copy this file to .dev.vars for a local run. The Deploy to Cloudflare button asks for the same value.
+# At least 32 random characters: openssl rand -hex 32
+OPERATOR_KEY=change-me

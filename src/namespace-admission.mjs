@@ -38,8 +38,8 @@ const ADMISSION_SCHEMA=[
 const admissionRequired=()=>Object.freeze({kind:"denied",status:403,code:"circlepost.admission_required"});
 const rows=(storage,q,...a)=>storage.sql.exec(q,...a).toArray();
 function one(storage,q,...a){const r=rows(storage,q,...a);if(r.length!==1)throw Error("namespace cardinality");return r[0];}
-const catalog=storage=>JSON.stringify(rows(storage,"SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type,name"));
-const tables=storage=>rows(storage,"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map(r=>r.name);
+const catalog=storage=>JSON.stringify(rows(storage,"SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT GLOB '_cf_*' ORDER BY type,name"));
+const tables=storage=>rows(storage,"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT GLOB '_cf_*' ORDER BY name").map(r=>r.name);
 const isID=v=>typeof v==="string"&&v.length===22&&ID.test(v);
 const int=(v,lo=0,hi=MAX)=>{if(!Number.isSafeInteger(v)||v<lo||v>hi)throw Error("namespace integer");return v;};
 const tag=m=>JSON.stringify([m.live_count]);

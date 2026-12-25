@@ -1,14 +1,37 @@
-name = "circlepost-cloudflare"
-main = "src/index.ts"
+# The deployable CirclePost Delivery Service. Deploying it is not enough: it answers
+# 503 until its operator has opened /setup once. See docs/deploy.md.
+name = "circlepost"
+main = "src/worker.mjs"
 compatibility_date = "2026-11-30"
+workers_dev = true
+# A preview would have another address than the one the service was set up at.
+preview_urls = false
+
+# "enrollment-token": an app needs an access code to create a Circle.
+# "none": anybody who knows the address can. The setup fixes the choice.
+[vars]
+CLIENT_ADMISSION = "enrollment-token"
+
+# Request logs would record which Circle is used when, so they stay off.
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "SETUP"
+class_name = "SetupObject"
+
+[[durable_objects.bindings]]
+name = "NAMESPACE"
+class_name = "NamespaceObject"
 
 [[durable_objects.bindings]]
 name = "CIRCLES"
-class_name = "CircleDurableObject"
+class_name = "CircleObject"
+
+[[durable_objects.bindings]]
+name = "ADMISSION"
+class_name = "AdmissionObject"
 
 [[migrations]]
 tag = "v1"
-new_sqlite_classes = ["CircleDurableObject"]
-
-# No routes, zones, secrets, or production environment are configured here.
-# The current Worker is a fail-closed scaffold only.
+new_sqlite_classes = ["SetupObject", "NamespaceObject", "CircleObject", "AdmissionObject"]

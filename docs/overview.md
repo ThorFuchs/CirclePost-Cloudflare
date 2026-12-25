@@ -1,9 +1,9 @@
 <!-- description: How a CirclePost Delivery Service fits on Cloudflare Workers and Durable Objects, and how to run it on your computer. -->
 # CirclePost on Cloudflare Workers
 
-This example shows how a CirclePost Delivery Service fits on Cloudflare Workers and Durable Objects. You can run it on your computer.
+This is a CirclePost Delivery Service on Cloudflare Workers and Durable Objects. You can run it on your computer, or [deploy it to your own account](deploy.md).
 
-> **Nothing is deployed.** The Worker that could be deployed, `src/index.ts`, answers every CirclePost request with 501. All 235 conformance cases are NOT_RUN. This project is not affiliated with Cloudflare.
+> **A preview for developers.** This project deploys nothing, and the Worker has not run on Cloudflare's network yet. All 235 conformance cases are NOT_RUN. This project is not affiliated with Cloudflare.
 
 If you only want a server for development, [CirclePost-Server](https://github.com/ThorFuchs/CirclePost-Server) is the simpler choice.
 
@@ -17,18 +17,19 @@ client
 Worker                 address, headers, signature format
   |-- namespace object   one per service: which Circles exist
   |-- Circle object      one per Circle: members, messages in order
-  `-- admission object   only with client admission: tokens
+  |-- admission object   only with client admission: tokens
+  `-- setup object       the address, the signing keys, the hashes of the access codes
 ```
 
 1. **The Worker** refuses malformed requests before it looks anything up.
 2. **The namespace object** gives a new Circle its random ID and remembers which Circles exist.
-3. **The Circle object** checks the signature, puts each message at the next position and gives messages out again.
+3. **The Circle object** checks the signature, puts each message at the next position and gives messages out again. Its alarm removes what has expired, also if nobody uses the Circle.
 
-The objects call each other directly. No outside address leads to them. The code is in [`src/delivery-objects.mjs`](../src/delivery-objects.mjs), and [`src/`](../src) holds the parts it uses.
+The objects call each other directly. No outside address leads to them. The Worker is [`src/worker.mjs`](../src/worker.mjs), its objects are in [`src/delivery-objects.mjs`](../src/delivery-objects.mjs), and [`src/`](../src) holds the parts it uses.
 
 ## Run it on your computer
 
-You need [Node](https://nodejs.org/) 22.16 or later, npm, curl and jq, and a checkout of this repository.
+You need [Node](https://nodejs.org/) 22.19 or later, npm, curl and jq, and a checkout of this repository.
 
 <!-- run: not here, the clone, because CI has the checkout already -->
 ```bash
@@ -38,7 +39,7 @@ cd CirclePost-Cloudflare
 
 ### In workerd
 
-workerd is the runtime behind Cloudflare Workers. `stage.sh` copies the code into a temporary directory and installs what it needs there.
+workerd is the runtime behind Cloudflare Workers. This run uses a test entry whose clock can be moved, and needs no setup. `stage.sh` copies the code into a temporary directory and installs what it needs there.
 
 <!-- run: background until "listen" -->
 ```bash
@@ -117,4 +118,4 @@ A local run says nothing about Cloudflare's network. These parts are stand-ins:
 
 ## A trial on Cloudflare
 
-[`trial/`](../trial/README.md) holds a separate Worker for a short trial with made-up data. It needs the approval of the owner each time and is deleted afterwards. Notes for a real deployment, such as [Cloudflare Access](cloudflare-access.md) in front of the Worker, are in `docs/`.
+[`trial/`](../trial/README.md) checks a deployed service from outside, with made-up data. In this project a trial needs the approval of the owner each time, and the Worker is deleted afterwards. [Deploy to your Cloudflare account](deploy.md) describes your own service.

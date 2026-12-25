@@ -47,11 +47,21 @@ function below(a,b){for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]<b[i];r
 export const exact=(o,names)=>o!==null&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).length===names.length&&names.every(n=>Object.hasOwn(o,n));
 const denied=(status,code,retryAfter)=>Object.freeze({kind:"denied",status,code:"circlepost."+code,...(retryAfter!==undefined?{retryAfter}:{})});
 
+// RFC 9578 §6.5 AlgorithmIdentifier: id-RSASSA-PSS, SHA-384, MGF1-SHA-384, salt 48.
+const PSS_ALGORITHM="303d06092a864886f70d01010a3030a00d300b0609608648016503040202a11a301806092a864886f70d010108300b0609608648016503040202a203020130";
+/** RFC 9578 §6.5 SubjectPublicKeyInfo from the PKCS#1 bytes of a 2048-bit RSA key. */
+export function pssSPKI(pkcs1){
+ if(pkcs1.length!==270)throw Error("issuer keys must be RSA 2048 with e=65537");
+ const algorithm=Uint8Array.from(PSS_ALGORITHM.match(/../g),h=>parseInt(h,16));
+ const content=concat(algorithm,new Uint8Array([0x03,0x82,0x01,0x0f,0x00]),pkcs1);
+ return concat(new Uint8Array([0x30,0x82,content.length>>8,content.length&0xff]),content);
+}
+
 /** The capabilities document of an origin that requires admission. */
 export function advertise(capabilities,a){
  return {...capabilities,supportedOptionalFeatures:[...capabilities.supportedOptionalFeatures,"client-admission"],
   clientAdmission:{profile:PROFILE,required:["provision"],attesters:["enrollment-token"],tokenType:2,
-   issuerKeys:a.keys.map(({tokenKeyID,publicKey,notAfter})=>({tokenKeyID,publicKey,notAfter})),
+   issuerKeys:(a.advertised??a.keys).map(({tokenKeyID,publicKey,notAfter})=>({tokenKeyID,publicKey,notAfter})),
    issuance:{maxTokensPerRequest:a.issuance.maxTokensPerRequest,tokensPerCredentialPerDay:a.issuance.tokensPerCredentialPerDay,
     requestsPerMinute:a.issuance.requestsPerMinute},
    newCirclesPerHour:a.newCirclesPerHour}};

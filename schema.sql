@@ -1,7 +1,7 @@
 -- Design schema only: Provider-assigned circle_id, no CircleID tombstone.
 -- No live migration or deployment.
 -- Design-only schema sketch for one Durable Object per Circle.
--- Not applied by the current fail-closed scaffold.
+-- Not applied by the Worker, which uses schema-store.sql.
 -- V1 auth profile is defined in CP-AP-001 / CP-KL-001; this schema is design-only.
 -- CP-RT-001 fixes 90-day logical retention; CP-PT-001 defines encrypted Push records. Backup/restore remains open.
 -- Sequence strings are not lexically sortable unless a separate order key is used;

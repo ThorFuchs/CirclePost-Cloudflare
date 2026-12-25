@@ -3,25 +3,51 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "CirclePost Delivery Service on Cloudflare Workers and Durable Objects: a deployment example, fail-closed scaffold.",
+  "engines": {
+    "node": ">=22.19"
+  },
+  "description": "CirclePost Delivery Service on Cloudflare Workers and Durable Objects.",
   "circlepost": {
     "edition": "0.1.0-draft.23"
   },
   "scripts": {
-    "test": "node --experimental-transform-types --no-warnings --test tests/scaffold.test.mjs && node --experimental-transform-types --no-warnings tests/i01-c01-storage.mjs && node --experimental-transform-types --no-warnings backup-lab/local.mjs && npm run schema:check && npm run vendor:check",
+    "test": "node --experimental-transform-types --no-warnings tests/i01-c01-storage.mjs && node --experimental-transform-types --no-warnings backup-lab/local.mjs && npm run schema:check && npm run vendor:check",
     "local:selftest": "s=\"$(local-provider/stage.sh)\" && node --experimental-transform-types --no-warnings \"$s/local-provider/selftest.mjs\" && node --experimental-transform-types --no-warnings \"$s/local-provider/admission-selftest.mjs\" && node \"$s/local-provider/signed-selftest.mjs\" && node \"$s/local-provider/limits-selftest.mjs\" && node --no-warnings \"$s/local-provider/boundaries-selftest.mjs\" && node --no-warnings \"$s/local-provider/request-cases-selftest.mjs\"",
-    "workerd:selftest": "export CIRCLEPOST_LOCAL_RUNTIME=workerd && s=\"$(local-provider/stage.sh)\" && node \"$s/local-provider/admission-selftest.mjs\" && node \"$s/local-provider/signed-selftest.mjs\" && node \"$s/local-provider/limits-selftest.mjs\" && node --no-warnings \"$s/local-provider/boundaries-selftest.mjs\" && node --no-warnings \"$s/local-provider/request-cases-selftest.mjs\"",
+    "workerd:selftest": "export CIRCLEPOST_LOCAL_RUNTIME=workerd && s=\"$(local-provider/stage.sh)\" && node \"$s/local-provider/admission-selftest.mjs\" && node \"$s/local-provider/signed-selftest.mjs\" && node \"$s/local-provider/limits-selftest.mjs\" && node --no-warnings \"$s/local-provider/boundaries-selftest.mjs\" && node --no-warnings \"$s/local-provider/request-cases-selftest.mjs\" && node --no-warnings \"$s/local-provider/cleanup-selftest.mjs\" && node --no-warnings \"$s/local-provider/deployable-selftest.mjs\"",
     "vendor:check": "cd vendor/circlepost-spec && sha256sum -c SHA256SUMS",
-    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "deploy:check": "wrangler deploy --dry-run --outdir dist",
     "check": "tsc --noEmit",
     "schema:build": "node scripts/build-schema-text.mjs",
     "schema:check": "node scripts/build-schema-text.mjs --check"
   },
   "devDependencies": {
     "typescript": "^5.8.3",
-    "wrangler": "^4.0.0"
+    "wrangler": "4.177.0"
   },
   "dependencies": {
     "@noble/curves": "2.4.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "OPERATOR_KEY": {
+        "description": "The secret for the setup page. Choose at least 32 random characters, for example with `openssl rand -hex 32`, and keep them: you need them after the deployment at `/setup`."
+      },
+      "CLIENT_ADMISSION": {
+        "description": "`enrollment-token`: an app needs an access code to create a Circle. `none`: anybody who knows the address can. The setup fixes the choice."
+      },
+      "SETUP": {
+        "description": "The address of the service, its signing keys and the hashes of the access codes."
+      },
+      "NAMESPACE": {
+        "description": "Which Circles exist."
+      },
+      "CIRCLES": {
+        "description": "One object for each Circle: its members and its encrypted messages."
+      },
+      "ADMISSION": {
+        "description": "Issues the tokens that are needed to create a Circle."
+      }
+    }
   }
 }

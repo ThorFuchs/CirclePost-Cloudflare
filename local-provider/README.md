@@ -1,6 +1,6 @@
 # Local provider harness
 
-**LOCAL TEST HARNESS ONLY — DO NOT DEPLOY.** This is the loopback-only local provider harness for client interop, not a provider deployment, public route, or a qualification of the candidate components. No conformance claim follows from any run. Every catalogue case stays NOT_RUN.
+**LOCAL TEST HARNESS ONLY — DO NOT DEPLOY.** This is the loopback-only local provider harness for client interop, not a provider deployment, public route, or a qualification of the candidate components. No conformance claim follows from any run. Every catalogue case stays NOT_RUN. `deployable-selftest.mjs` is the exception in what it runs: the deployable Worker itself.
 
 ## What it serves
 
@@ -65,11 +65,11 @@ A token is spent in the same transaction that reserves the Circle. Credentials a
 
 **Tokens are redeemed when a Circle is created, not on activation.** This is the owner's decision of 2026-12-22. CP-CA-001 §5.2 requires the spent-token insertion and the activation in one transaction, and here they belong to different objects. The configuration refuses `required` with `activation`, so it is never advertised.
 
-The App Attest and Android attesters are not implemented. In workerd the issuer's private key is part of the local configuration file, readable by its owner only. A deployment would need a secret binding.
+The App Attest and Android attesters are not implemented. In workerd the issuer's private key is part of the local configuration file, readable by its owner only. A deployment makes its keys at the setup and keeps them in an object of their own (`src/setup.mjs`).
 
 ## Run
 
-Use Node 22.5 or later (built-in SQLite) and npm. `stage.sh` copies exactly this checkout's `src/*.mjs` and the harness into a new temporary directory, installs `@noble/curves@2.4.0` there, and prints the directory:
+Use Node 22.19 or later (built-in SQLite) and npm. `stage.sh` copies exactly this checkout's `src/*.mjs` and the harness into a new temporary directory, installs `@noble/curves@2.4.0` there, and prints the directory:
 
     stage="$(local-provider/stage.sh)"
     node "$stage/local-provider/selftest.mjs"
@@ -77,7 +77,11 @@ Use Node 22.5 or later (built-in SQLite) and npm. `stage.sh` copies exactly this
 
 The server prints one JSON line with the loopback address (and the control address, if enabled), then one line per answered request: method, target, status and the problem code. There are no payloads, keys or signatures in the log.
 
-`selftest.mjs` covers only the unsigned edges: discovery, unknown Circle, an unsigned provision that reserves nothing, malformed targets, unassigned receipt and Welcome paths, and Push. It also checks that custody state survives `restart()` and exercises the control listener (clock forward only, restart, no CirclePost route there). `admission-selftest.mjs` checks issuance with an independent BigInt RFC 9474 client, and redemption: missing, altered, reused and concurrent tokens, a restart and the hourly limit. `signed-selftest.mjs` runs the signed paths in both runtimes with its own signer (`signed-client.mjs`): formation, replay and duplicate rejection, concurrent appends, restart with a long log, isolation of Circles, Push denials and leave. `limits-selftest.mjs` reaches the daily Append budget, the message and byte capacity of a Circle and the lifetime key budget with smaller limits (`--capabilities`), and checks that a large backlog of expired rows causes no refusals. `boundaries-selftest.mjs` runs every case of the shared CirclePost-Spec fixture `wire-boundaries.json` (CP-E09) against the store, the parsers and the schema. It enters at the store instead of HTTP and sets the clock and stored values directly (`boundary-host.mjs`), because no client reaches sequence 2^64-2 or the year 9999. `request-cases-selftest.mjs` runs the 181 requests of `http-request-cases.json` (CP-E10 to CP-E12) the same way, with the field lines exactly as listed: 154 signed requests against the store and 27 token issuances against the issuer. The full protocol with MLS is exercised by CirclePost-SDK `scripts/circle-s04-interop.sh <path to this checkout>`.
+`selftest.mjs` covers only the unsigned edges: discovery, unknown Circle, an unsigned provision that reserves nothing, malformed targets, unassigned receipt and Welcome paths, and Push. It also checks that custody state survives `restart()` and exercises the control listener (clock forward only, restart, no CirclePost route there). `admission-selftest.mjs` checks issuance with an independent BigInt RFC 9474 client, and redemption: missing, altered, reused and concurrent tokens, a restart and the hourly limit. `signed-selftest.mjs` runs the signed paths in both runtimes with its own signer (`signed-client.mjs`): formation, replay and duplicate rejection, concurrent appends, restart with a long log, isolation of Circles, Push denials and leave. `limits-selftest.mjs` reaches the daily Append budget, the message and byte capacity of a Circle and the lifetime key budget with smaller limits (`--capabilities`), and checks that a large backlog of expired rows causes no refusals. `boundaries-selftest.mjs` runs every case of the shared CirclePost-Spec fixture `wire-boundaries.json` (CP-E09) against the store, the parsers and the schema. It enters at the store instead of HTTP and sets the clock and stored values directly (`boundary-host.mjs`), because no client reaches sequence 2^64-2 or the year 9999. `request-cases-selftest.mjs` runs the 181 requests of `http-request-cases.json` (CP-E10 to CP-E12) the same way, with the field lines exactly as listed: 154 signed requests against the store and 27 token issuances against the issuer. `cleanup-selftest.mjs` (workerd) lets time pass without a request and looks at the files afterwards: an unfinished formation, expired messages and a closed Circle are gone. `deployable-selftest.mjs` (workerd) runs `src/worker.mjs` with the bindings of `wrangler.toml` over HTTPS: closed before the setup, the setup, access codes, a restart, and twice `trial/check.mjs`. The full protocol with MLS is exercised by CirclePost-SDK `scripts/circle-s04-interop.sh <path to this checkout>`.
+
+## Probes and case adapters of the specification
+
+`scripts/conformance-probes.sh <checkout of CirclePost-Spec>` starts the harness in workerd, ends TLS in front of it with `tls-front.mjs`, and runs the 19 portable probes and the case adapters of the specification against it. The second report lists each Core case with what was observed, or why nothing was. CI does the same with the commit in `scripts/conformance-spec.commit`. The outcomes are observations of this harness, not of a deployment, and every catalogue case stays NOT_RUN.
 
 ## Run records
 

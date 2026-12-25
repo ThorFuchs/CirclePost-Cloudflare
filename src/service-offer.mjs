@@ -50,6 +50,16 @@ export function validateServiceOffer(input) {
   if(48n*(d+c)>BigInt(MAX)||8n*BigInt(offer.newAppendsPerMemberPerDay)>BigInt(MAX))throw Error("invalid derived offer bound");
   return offer;
 }
+/** The offer that a capabilities document describes for `origin`. */
+export function offerFromCapabilities(capabilities,origin){
+  const l=capabilities.limits;
+  return validateServiceOffer({
+    origin,retentionSeconds:l.minimumRetentionSeconds,maxRetainedMessages:l.maxRetainedMessages,
+    maxRetainedPayloadBytes:l.maxRetainedPayloadBytes,dataRequestsPerMemberPerMinute:l.dataRequestsPerMemberPerMinute,
+    controlRequestsPerMemberPerMinute:l.controlRequestsPerMemberPerMinute,newAppendsPerMemberPerDay:l.newAppendsPerMemberPerDay,
+    ...capabilities.namespaceCapacity
+  });
+}
 export function derivedOfferBounds(input) {
   const o=validateServiceOffer(input);
   return Object.freeze({

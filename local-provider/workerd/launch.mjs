@@ -63,11 +63,12 @@ export function serve(config,onLine){
 }
 
 /**
+ * `cleanupSeconds` shortens the time between two cleanups of a Circle.
  * `offset()` is the test clock offset; workerd reads it when it starts. The
  * result has the port, `restart()` (a new process over the same files) and
  * `close()`.
  */
-export async function startWorkerd({origin,dir,offer,capabilities,admission=null,port=0,offset=()=>0,log=()=>{}}){
+export async function startWorkerd({origin,dir,offer,capabilities,admission=null,cleanupSeconds,port=0,offset=()=>0,log=()=>{}}){
  dir=resolve(dir);
  const state=join(dir,"objects"),bundle=join(dir,"worker.js"),marker=join(dir,"namespace-created");
  mkdirSync(state,{recursive:true});
@@ -78,7 +79,7 @@ export async function startWorkerd({origin,dir,offer,capabilities,admission=null
  let child=null;
 
  async function start(operator){
-  const settings={origin,offer,capabilities,admission,aliases,clockOffset:offset()};
+  const settings={origin,offer,capabilities,admission,aliases,cleanupSeconds,clockOffset:offset()};
   const config=join(dir,"workerd.capnp");
   // Readable by the owner only: with admission it holds the issuer's keys.
   writeFileSync(config,`@0xd2f1a7c35be84960;
