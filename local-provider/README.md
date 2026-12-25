@@ -69,7 +69,7 @@ The App Attest and Android attesters are not implemented. In workerd the issuer'
 
 ## Run
 
-Use Node 22.5 or later (built-in SQLite) and npm. `stage.sh` copies exactly this checkout's `src/*.mjs` and the harness into a new temporary directory, installs `@noble/curves@2.4.0` there, and prints the directory:
+Use Node 22.19 or later (built-in SQLite) and npm. `stage.sh` copies exactly this checkout's `src/*.mjs` and the harness into a new temporary directory, installs `@noble/curves@2.4.0` there, and prints the directory:
 
     stage="$(local-provider/stage.sh)"
     node "$stage/local-provider/selftest.mjs"

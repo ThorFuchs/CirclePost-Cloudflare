@@ -81,7 +81,7 @@ Then open `http://localhost:8000/CirclePost-Cloudflare/`. `docs/frame/` is a cop
 
 ## Test
 
-Node 22.16 or later, npm and OpenSSL.
+Node 22.19 or later, npm and OpenSSL.
 
     npm ci
     npm test

@@ -23,6 +23,8 @@ Cloudflare copies this repository into your GitHub or GitLab account and asks fo
 
 ### Or with Wrangler
 
+This needs Node 22.19 or later.
+
 ```bash
 git clone https://github.com/ThorFuchs/CirclePost-Cloudflare.git
 cd CirclePost-Cloudflare

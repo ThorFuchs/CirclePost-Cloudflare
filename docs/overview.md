@@ -29,7 +29,7 @@ The objects call each other directly. No outside address leads to them. The Work
 
 ## Run it on your computer
 
-You need [Node](https://nodejs.org/) 22.16 or later, npm, curl and jq, and a checkout of this repository.
+You need [Node](https://nodejs.org/) 22.19 or later, npm, curl and jq, and a checkout of this repository.
 
 <!-- run: not here, the clone, because CI has the checkout already -->
 ```bash

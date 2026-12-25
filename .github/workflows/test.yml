@@ -16,7 +16,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.16.0'
+          node-version-file: .node-version
       - name: Install the pinned dependencies
         run: npm ci --no-audit --no-fund --ignore-scripts
       - name: Storage, backup lab, schema text and vendored vectors
@@ -52,7 +52,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.16.0'
+          node-version-file: .node-version
       - name: Run the commands of the page, build and check the site
         run: |
           python3 docs/frame/frame.py
