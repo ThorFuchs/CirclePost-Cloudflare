@@ -22,11 +22,11 @@
     "schema:check": "node scripts/build-schema-text.mjs --check"
   },
   "devDependencies": {
-    "typescript": "^5.8.3",
+    "typescript": "^7.1.2",
     "wrangler": "4.177.0"
   },
   "dependencies": {
-    "@noble/curves": "2.4.0"
+    "@noble/curves": "2.5.2"
   },
   "cloudflare": {
     "bindings": {
