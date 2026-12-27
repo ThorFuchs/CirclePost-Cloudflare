@@ -1,0 +1,37 @@
+name: Problem
+description: Something is wrong or does not work as documented.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: "Commands or requests, and whether it ran in Node, in workerd or on Cloudflare. Leave out the operator key, access codes and your address."
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part
+      options: [Worker, Setup page, Local harness, Documentation or website]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit
+      placeholder: "4c07a93"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and tools (optional)
+      placeholder: "macOS 27.3, Swift 6.4.4"
