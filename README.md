@@ -35,9 +35,9 @@ CirclePost-Spec defines what both sides must do.
 | Repository | Role |
 |---|---|
 | [CirclePost-Spec](https://github.com/ThorFuchs/CirclePost-Spec) | The protocol: normative text, OpenAPI, test vectors and conformance catalogue |
-| [CirclePost-SDK](https://github.com/ThorFuchs/CirclePost-SDK) | The client side: a Rust core with Swift and Kotlin SDKs, and a demo chat |
+| [CirclePost-SDK](https://github.com/ThorFuchs/CirclePost-SDK) | The client side: a Rust core with SDKs for Swift, Kotlin and Rust, a command line tool and demo chats |
 | [CirclePost-Server](https://github.com/ThorFuchs/CirclePost-Server) | A self-hosted Delivery Service in Swift, and the Circle Monitor app for macOS |
-| **CirclePost-Cloudflare** (this repository) | A Delivery Service on Cloudflare Workers and Durable Objects |
+| **CirclePost-Cloudflare** (this repository) | A Delivery Service on Cloudflare Workers and Durable Objects, with a setup page |
 | [CirclePost](https://github.com/ThorFuchs/CirclePost) | The start page, and the [Playground](https://thorfuchs.github.io/CirclePost/playground/): a Mac app that runs the server and several people in one window |
 
 The specification decides. A change to the protocol starts there as a numbered [erratum](https://github.com/ThorFuchs/CirclePost-Spec/blob/main/spec/errata/README.md), and the implementations follow.
@@ -103,3 +103,7 @@ The repository holds no account, route, zone or secret, and its CI deploys nothi
 ## History
 
 Up to edition 0.1.0-draft.22 this code lived in `providers/cloudflare/` of the specification repository (then Circle-Delivery-API), and this repository (then CircleCloudflare) held a deterministic export of it. Erratum CP-E01 moved the implementation here; the earlier export is in this repository's history.
+
+## Contribute
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to report something and which checks a change needs, the [changelog](CHANGELOG.md) what has changed. Weaknesses in security are [reported privately](SECURITY.md).
