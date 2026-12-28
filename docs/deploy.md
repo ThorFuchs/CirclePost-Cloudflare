@@ -1,9 +1,9 @@
 <!-- description: Put a CirclePost Delivery Service into your own Cloudflare account, set it up once, and hand out access codes. -->
 # Deploy to your Cloudflare account
 
-> **A preview for developers.** Nobody has reviewed the security of CirclePost independently, all 235 conformance cases are NOT_RUN, and this Worker has not run on Cloudflare's network yet. Do not use it for conversations that have to stay private. This project is not affiliated with Cloudflare.
-
 You need a Cloudflare account. SQLite-backed Durable Objects, which this service uses, are part of the free plan, with [daily limits](https://developers.cloudflare.com/durable-objects/platform/pricing/).
+
+> **A preview for developers.** Nobody has reviewed the security of CirclePost independently, all 235 conformance cases are NOT_RUN, and this Worker has not run on Cloudflare's network yet. Do not use it for conversations that have to stay private. This project is not affiliated with Cloudflare.
 
 ## 1. Choose an operator key
 
