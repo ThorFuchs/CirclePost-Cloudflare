@@ -2,8 +2,39 @@
   "part": "cloudflare",
   "base": "/CirclePost-Cloudflare/",
   "edition": "0.1.0-draft.23",
-  "notice": "A preview for developers. This project deploys nothing.",
+  "notice": "For test messages only.",
   "title": "CirclePost on Cloudflare Workers",
-  "single": "docs/overview.md",
-  "openShort": ["Nothing deployed", "Not tried on Cloudflare's network", "Conformance NOT_RUN"]
+  "eyebrow": "Delivery Service on Durable Objects",
+  "lead": "Run a CirclePost server in your own Cloudflare account. It stores encrypted messages for a limited time and puts them in order, and a setup page opens it.",
+  "actions": [
+    {
+      "title": "Deploy it",
+      "address": "guides/deploy/"
+    },
+    {
+      "title": "How it works",
+      "address": "guides/overview/"
+    }
+  ],
+  "groups": [
+    {
+      "title": "Guides",
+      "pages": [
+        "docs/deploy.md",
+        "docs/overview.md"
+      ]
+    }
+  ],
+  "open": [
+    "The Worker has only run locally, in workerd. Nobody has tried it on Cloudflare's network yet.",
+    "All 235 conformance cases are NOT_RUN, and nobody has reviewed the security independently.",
+    "There is no version yet. This site shows a commit of the main branch.",
+    "Push is not implemented.",
+    "This project runs no public service and is not affiliated with Cloudflare."
+  ],
+  "openShort": [
+    "No public service",
+    "Not tried on Cloudflare's network",
+    "Conformance NOT_RUN"
+  ]
 }

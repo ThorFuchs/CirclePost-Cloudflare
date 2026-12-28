@@ -4,6 +4,10 @@ All notable changes of the Delivery Service on Cloudflare. There is no version y
 
 ## Unreleased
 
+**2026-12-28**
+
+- The website has a start page, and the guide for the deployment is on it.
+
 **2026-12-25**
 
 - A deployable Worker with a setup page at `/setup` and a Deploy button. The Worker answers 503 until its operator has set it up. See [how to deploy it](docs/deploy.md).

@@ -1,9 +1,9 @@
 <!-- description: How a CirclePost Delivery Service fits on Cloudflare Workers and Durable Objects, and how to run it on your computer. -->
-# CirclePost on Cloudflare Workers
+# How it works, and a run on your computer
 
 This is a CirclePost Delivery Service on Cloudflare Workers and Durable Objects. You can run it on your computer, or [deploy it to your own account](deploy.md).
 
-> **A preview for developers.** This project deploys nothing, and the Worker has not run on Cloudflare's network yet. All 235 conformance cases are NOT_RUN. This project is not affiliated with Cloudflare.
+> **A preview for developers.** The Worker has not run on Cloudflare's network yet. All 235 conformance cases are NOT_RUN. This project is not affiliated with Cloudflare.
 
 If you only want a server for development, [CirclePost-Server](https://github.com/ThorFuchs/CirclePost-Server) is the simpler choice.
 
