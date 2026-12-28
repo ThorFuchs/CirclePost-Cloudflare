@@ -53,12 +53,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - name: Run the commands of the page, build and check the site
+      - name: Run the commands of the guides, build and check the site
         run: |
           python3 docs/frame/frame.py
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --require-hashes --only-binary=:all: -r docs/frame/requirements.txt
-          python3 docs/frame/run-guides.py --out "$RUNNER_TEMP/runs.json" docs/overview.md
+          python3 docs/frame/run-guides.py --out "$RUNNER_TEMP/runs.json" docs/overview.md docs/deploy.md
           "$RUNNER_TEMP/venv/bin/python" docs/frame/guides.py docs/site.json --out "$RUNNER_TEMP/site" --runs "$RUNNER_TEMP/runs.json"
           python3 docs/frame/check.py "$RUNNER_TEMP/site" /CirclePost-Cloudflare/
       - name: Try it in Chrome

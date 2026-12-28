@@ -68,7 +68,7 @@ The specification also keeps executable reference models of the policies and the
 
 ## Documentation
 
-[How it is built and how to run it on your computer](docs/overview.md) is the page to read first, then [how to deploy it](docs/deploy.md). The [website](https://thorfuchs.github.io/CirclePost-Cloudflare/) shows it for the main branch. CI runs its commands, compares the output and builds the site. To build it yourself:
+[How it is built and how to run it on your computer](docs/overview.md) is the page to read first, then [how to deploy it](docs/deploy.md). The [website](https://thorfuchs.github.io/CirclePost-Cloudflare/) shows both for the main branch. CI runs its commands, compares the output and builds the site. To build it yourself:
 
 ```bash
 python3 -m venv /tmp/docs-venv

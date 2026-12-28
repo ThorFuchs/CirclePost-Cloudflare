@@ -1,14 +1,15 @@
 <!-- description: Put a CirclePost Delivery Service into your own Cloudflare account, set it up once, and hand out access codes. -->
 # Deploy to your Cloudflare account
 
-> **A preview for developers.** Nobody has reviewed the security of CirclePost independently, all 235 conformance cases are NOT_RUN, and this Worker has not run on Cloudflare's network yet. Do not use it for conversations that have to stay private. This project is not affiliated with Cloudflare.
-
 You need a Cloudflare account. SQLite-backed Durable Objects, which this service uses, are part of the free plan, with [daily limits](https://developers.cloudflare.com/durable-objects/platform/pricing/).
+
+> **A preview for developers.** Nobody has reviewed the security of CirclePost independently, all 235 conformance cases are NOT_RUN, and this Worker has not run on Cloudflare's network yet. Do not use it for conversations that have to stay private. This project is not affiliated with Cloudflare.
 
 ## 1. Choose an operator key
 
 The key protects the setup page of your service. Make one and keep it in your password manager:
 
+<!-- run: not here, the key, because it is a secret of the operator -->
 ```bash
 openssl rand -hex 32
 ```
@@ -17,7 +18,7 @@ openssl rand -hex 32
 
 ### With the button
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/ThorFuchs/CirclePost-Cloudflare)
+**[Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/ThorFuchs/CirclePost-Cloudflare)**
 
 Cloudflare copies this repository into your GitHub or GitLab account and asks for the name of the Worker and for `OPERATOR_KEY`. Replace the example value with your key.
 
@@ -25,6 +26,7 @@ Cloudflare copies this repository into your GitHub or GitLab account and asks fo
 
 This needs Node 22.19 or later.
 
+<!-- run: not here, the deployment, because it needs a Cloudflare account -->
 ```bash
 git clone https://github.com/ThorFuchs/CirclePost-Cloudflare.git
 cd CirclePost-Cloudflare
@@ -43,6 +45,7 @@ Before this step every CirclePost request gets the answer 503.
 
 The page also works from a terminal:
 
+<!-- run: not here, the deployment, because it needs a Cloudflare account -->
 ```bash
 curl -H "Accept: application/json" --data-urlencode "key=$OPERATOR_KEY" \
   -d action=setup https://<your address>/setup
@@ -59,6 +62,7 @@ curl -H "Accept: application/json" --data-urlencode "key=$OPERATOR_KEY" \
 
 An app needs the address and, to create a Circle, an access code. The SDK calls it an [enrollment token](https://github.com/ThorFuchs/CirclePost-SDK/blob/main/docs/guides/admission.md). Joining a Circle needs no code. With the [command line client](https://github.com/ThorFuchs/CirclePost-SDK/blob/main/docs/guides/command-line.md) and the code in the file `access-code`:
 
+<!-- run: not here, the deployment, because it needs a Cloudflare account -->
 ```bash
 circlepost-cli --profile anna profile create --label Anna \
   --server https://<your address> --enrollment-token-file access-code
